@@ -4,8 +4,8 @@
 export type DishType = 'b' | 'l' | 'w' | 's' | 'sd' | 'r' | 'br' | 'c' | 'so' | 'ds' | 'sa';
 export interface Ingredient { n: string; q: number; u: 'g' | 'ml' | 'pc' | 'tsp' | 'tbsp' }
 export interface Dish { id: string; name: string; type: DishType; goes: '' | 'R' | 'T' | 'E' | 'S' | 'solo'; p: number; c: number; f: number; tags: string[]; chut: string[]; ing: Ingredient[]; prep: { k: 'S' | 'N'; t: string }[]; steps: string[]; chk?: boolean; custom?: boolean; owner?: string | null; cuisine?: string; region?: string; portionG?: number | null; kcal?: number | null; timeMin?: number | null; serves?: string | null; photo?: string | null; photoStatus?: string; submission?: string }
-export interface Fruit { id: string; name: string; p: number; c: number; f: number; q: number; u: 'pc' | 'g'; enabled?: boolean; photo?: string | null }
-export interface Drink { id: string; name: string; p: number; c: number; f: number; kid: boolean; gap: '' | 'fibre' | 'protein'; ing: Ingredient[]; enabled?: boolean; photo?: string | null }
+export interface Fruit { id: string; name: string; p: number; c: number; f: number; q: number; u: 'pc' | 'g'; enabled?: boolean; photo?: string | null; regions?: string[] }
+export interface Drink { id: string; name: string; p: number; c: number; f: number; kid: boolean; gap: '' | 'fibre' | 'protein'; ing: Ingredient[]; enabled?: boolean; photo?: string | null; regions?: string[] }
 export interface Diner { label: string; age: number; w: number; adult?: boolean }
 export interface Settings {
   diners: Diner[]; dinnerShare: number; treatCap: number; anchors: { chicken: number[]; paneer: number[]; sprouts: number[] };

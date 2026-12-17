@@ -20,9 +20,11 @@ const refresh = (qc: ReturnType<typeof useQueryClient>, fid: string) => qc.inval
 
 export function LibraryView() {
   const { fd } = useApp(); const { open } = useSheet(); const [tab, setTab] = useState<'dishes' | 'fruits' | 'drinks'>('dishes'); const [type, setType] = useState('all'); const ours: string[] = fd.settingsRow?.profile?.cuisines || []; const boost: Record<string, number> = fd.settingsRow?.taste?.boost || {};
-  const [cui, setCui] = useState(ours.length ? 'ours' : 'all'); const [q, setQ] = useState('');
+  const [cui, setCui] = useState(ours.length ? 'ours' : 'all'); const pr = fd.settingsRow?.profile || {}; const homes: string[] = pr.states?.length ? pr.states : pr.state ? [pr.state] : []; const local = (x: any) => (x.regions || []).some((r: string) => homes.includes(r));
+  const rank = (x: Dish) => (boost[x.id] || 0) * 2 + (homes.includes(x.region || '') ? 1.5 : 0) + (ours.includes(x.cuisine || '') ? .5 : 0);
+  const prodRank = (x: any) => (fd.lib.enabled(x.id) ? 2 : 0) + (local(x) ? 3 : 0) + (boost[x.id] || 0); const [q, setQ] = useState('');
   const cuisines = useMemo(() => [...new Set(Object.values(fd.lib.dishes).map(d => d.cuisine).filter(Boolean) as string[])].sort(), [fd]);
-  const list = useMemo(() => { const s = q.trim().toLowerCase(); return Object.values(fd.lib.dishes).filter(x => (type === 'all' || x.type === type) && (cui === 'all' || (cui === 'ours' ? ours.includes(x.cuisine || '') : x.cuisine === cui)) && (!s || (x.cuisine || '').toLowerCase().includes(s) || x.name.toLowerCase().includes(s) || x.tags.some(t => (TAGN[t] || '').toLowerCase().includes(s)) || x.ing.some(i => i.n.includes(s)))).sort((a, b) => (boost[b.id] || 0) - (boost[a.id] || 0) || a.name.localeCompare(b.name)) }, [fd, q, type, cui]);
+  const list = useMemo(() => { const s = q.trim().toLowerCase(); return Object.values(fd.lib.dishes).filter(x => (type === 'all' || x.type === type) && (cui === 'all' || (cui === 'ours' ? ours.includes(x.cuisine || '') : x.cuisine === cui)) && (!s || (x.cuisine || '').toLowerCase().includes(s) || x.name.toLowerCase().includes(s) || x.tags.some(t => (TAGN[t] || '').toLowerCase().includes(s)) || x.ing.some(i => i.n.includes(s)))).sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name)) }, [fd, q, type, cui]);
   const on = fd.lib.enabled;
   return <>
     <div className="ph"><div><h1>Recipes</h1><p>{Object.keys(fd.lib.dishes).length} dishes, {fd.lib.fruits.length} fruits, {fd.lib.drinks.length} drinks. Tap a card to open it.</p></div>
@@ -35,8 +37,8 @@ export function LibraryView() {
       <div className="grid lib-grid">{list.map((x, i) => <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(x.type), ['--i' as any]: Math.min(i, 16) }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={dishPic(x as any)} /><span className="ty">{TYPE[x.type]}{x.cuisine ? ' · ' + x.cuisine : ''}{x.chk ? <> · <em className="chk">Check ingredients</em></> : !on(x.id) ? ' · Off' : x.custom ? ' · Family' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button>)}{!list.length && <div className="empty">No recipes match.</div>}</div></>
-      : <div className="grid lib-grid">{(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
-        <Art svg={t === 'fr' ? fruitPic(x) : drinkPic(x)} /><span className="ty">{TYPE[t]}{x.gap ? ' · fills ' + x.gap : ''}{!on(x.id) ? ' · Off' : t === 'dr' && !x.kid ? ' · Adults only' : ''}</span><h3>{x.name}</h3>
+      : <div className="grid lib-grid">{[...(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks)].sort((a: any, b: any) => prodRank(b) - prodRank(a) || a.name.localeCompare(b.name)).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
+        <Art svg={t === 'fr' ? fruitPic(x) : drinkPic(x)} /><span className="ty">{TYPE[t]}{local(x) ? ' · Local' : ''}{x.gap ? ' · fills ' + x.gap : ''}{!on(x.id) ? ' · Off' : t === 'dr' && !x.kid ? ' · Adults only' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button> })}</div>}
   </>;
 }

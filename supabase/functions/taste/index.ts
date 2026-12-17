@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   const lib = (dishes || []).map((d: any) => `${d.id}|${d.name}|${d.type}|${d.cuisine}|${d.region}|${(d.tags || []).join(',')}`).join('\n');
   if (!OPENAI) return json({ error: 'taste model not set up' }, 500);
   const prompt = `A family set up a weekly Indian home meal planner. Rank the library for them.
-Family: from ${p.place || '-'}, ${p.state || '-'}. Food rules: ${p.diet || 'nonveg'}${p.meats?.length ? ' (eats: ' + p.meats.join(', ') + ')' : ''}${p.noOnionGarlic ? ', no onion or garlic' : ''}.
+Family: from ${p.place || '-'}, ${(p.states?.length ? p.states : [p.state]).filter(Boolean).join(' + ') || '-'}. Food rules: ${p.diet || 'nonveg'}${p.meats?.length ? ' (eats: ' + p.meats.join(', ') + ')' : ''}${p.noOnionGarlic ? ', no onion or garlic' : ''}.
 Cuisines they want: ${(p.cuisines || []).join(', ') || 'any'}.
 Family favourites: ${names(p.familyFavs)}.
 The cook usually makes: ${names(p.cookUsual)}. The cook enjoys making: ${names(p.cookLikes)}. The cook would rather not make: ${names(p.cookAvoid)}.

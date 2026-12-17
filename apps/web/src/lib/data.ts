@@ -69,8 +69,8 @@ export async function loadFamily(fid: string): Promise<FamilyRaw> {
   const off = new Set((state as any[]).filter(s => !s.enabled).map(s => s.dish_id));
   const stRows = await Promise.all([supabase.from('starter_fruits').select('id,photo_url'), supabase.from('starter_drinks').select('id,photo_url')]);
   const stP: Record<string, string> = {}; for (const r of stRows) for (const x of (r.data ?? []) as any[]) if (x.photo_url) stP[x.id] = x.photo_url;
-  const fr: Fruit[] = (fruits as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, q: +r.quantity, u: r.unit, enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id] }));
-  const dr: Drink[] = (drinks as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, kid: r.kid_ok, gap: r.gap, ing: r.ingredients || [], enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id] }));
+  const fr: Fruit[] = (fruits as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, q: +r.quantity, u: r.unit, enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id], regions: r.regions || [] }));
+  const dr: Drink[] = (drinks as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, kid: r.kid_ok, gap: r.gap, ing: r.ingredients || [], enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id], regions: r.regions || [] }));
   const offIds = [...off, ...[...fr.filter(f => !f.enabled), ...dr.filter(d => !d.enabled)].map(x => x.id)];
   const lib = { dishes: dishMap, fruits: fr, drinks: dr };
   const flags: Record<string, any> = {}; for (const f of flagRows as any[]) if (f.scope === 'platform' && !(f.key in flags)) flags[f.key] = f.value; for (const f of flagRows as any[]) if (f.scope === 'family' && f.family_id === fid) flags[f.key] = f.value;
@@ -101,6 +101,10 @@ export function useFamily(fid: string | null) {
 /** Planner weights: each person's favourites plus the family taste profile (setup answers ranked by the taste model). */
 export function favCounts(fd: FamilyData) {
   const c: Record<string, number> = { ...(fd.settingsRow?.taste?.boost || {}) };
+  const pr = fd.settingsRow?.profile || {}; const sts: string[] = pr.states?.length ? pr.states : pr.state ? [pr.state] : []; const st = sts.length > 0; const ours: string[] = fd.settingsRow?.profile?.cuisines || [];
+  // local food first: dishes from the home state or chosen cuisines, fruits and drinks grown or loved there
+  if (st || ours.length) { for (const d of Object.values(fd.lib.dishes)) if (!c[d.id] && (sts.includes(d.region || '') || ours.includes(d.cuisine || ''))) c[d.id] = 1;
+    for (const x of [...fd.lib.fruits, ...fd.lib.drinks] as any[]) if (!c[x.id] && st && (x.regions || []).some((r: string) => sts.includes(r))) c[x.id] = 1 }
   for (const f of fd.favs) c[f.dish_id] = (c[f.dish_id] || 0) + 1; return c;
 }
 const MEAT: [string, RegExp][] = [['mutton', /mutton|lamb|goat|keema|rogan josh|laal maas|nihari|haleem|salli boti|dhansak|galouti|seekh/i], ['pork', /pork|pandi|sorpotel|vindaloo|bacon|ham\b/i], ['beef', /beef/i], ['fish', /fish|prawn|shrimp|crab|ilish|machh|meen|karimeen|surmai|chingri|royyala|tenga/i], ['chicken', /chicken|kozhi|kodi|kombdi|murgh/i], ['duck', /duck/i]];

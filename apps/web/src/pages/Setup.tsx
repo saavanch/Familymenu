@@ -7,7 +7,7 @@ import { TYPE } from './Library';
 /* Step-by-step family setup. The person setting up (usually the one who plans or cooks) answers for the family;
    other admins can redo it later from Settings. Answers are saved as family_settings.profile and ranked by the taste model. */
 
-export interface Profile { state: string; place: string; cook: string; diet: 'veg' | 'egg' | 'nonveg'; meats: string[]; noOnionGarlic: boolean;
+export interface Profile { state: string; states: string[]; place: string; cook: string; diet: 'veg' | 'egg' | 'nonveg'; meats: string[]; noOnionGarlic: boolean;
   cuisines: string[]; familyFavs: string[]; cookUsual: string[]; cookLikes: string[]; cookAvoid: string[] }
 interface Person { label: string; age: number; w: number }
 type LibDish = { id: string; name: string; type: string; cuisine: string; region: string; tags: string[]; photo: string | null; ing: { n: string }[] };
@@ -29,14 +29,14 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
   const toast = useToast(); const [step, setStep] = useState(0); const [busy, setBusy] = useState(false); const [lib, setLib] = useState<LibDish[]>([]);
   const [name, setName] = useState(initialName || '');
   const [people, setPeople] = useState<Person[]>([{ label: 'Me', age: 35, w: 1 }]);
-  const [p, setP] = useState<Profile>({ state: '', place: '', cook: '0', diet: 'nonveg', meats: ['chicken', 'fish', 'mutton'], noOnionGarlic: false, cuisines: [], familyFavs: [], cookUsual: [], cookLikes: [], cookAvoid: [] });
+  const [p, setP] = useState<Profile>({ state: '', states: [], place: '', cook: '0', diet: 'nonveg', meats: ['chicken', 'fish', 'mutton'], noOnionGarlic: false, cuisines: [], familyFavs: [], cookUsual: [], cookLikes: [], cookAvoid: [] });
   const set = (patch: Partial<Profile>) => setP(o => ({ ...o, ...patch }));
 
   useEffect(() => { supabase.from('dishes').select('id,name,type,cuisine,region,tags,photo_url,ingredients').eq('scope', 'global').then(({ data }) =>
     setLib(((data || []) as any[]).map(d => ({ id: d.id, name: d.name, type: d.type, cuisine: d.cuisine, region: d.region, tags: d.tags || [], photo: d.photo_url, ing: d.ingredients || [] })))) }, []);
   // an existing family: start from what is already saved
   useEffect(() => { if (!fid) return; Promise.all([supabase.from('family_settings').select('profile').eq('family_id', fid).single(), supabase.from('diners').select('label,age,portion_weight').eq('family_id', fid).order('sort')])
-    .then(([s, d]) => { if (s.data?.profile?.diet) setP(o => ({ ...o, ...s.data!.profile })); if (d.data?.length) setPeople(d.data.map((x: any) => ({ label: x.label, age: x.age, w: +x.portion_weight }))) }) }, [fid]);
+    .then(([s, d]) => { if (s.data?.profile?.diet) setP(o => { const n = { ...o, ...s.data!.profile }; if (!n.states?.length && n.state) n.states = [n.state]; return n }); if (d.data?.length) setPeople(d.data.map((x: any) => ({ label: x.label, age: x.age, w: +x.portion_weight }))) }) }, [fid]);
 
   const allCuisines = useMemo(() => [...new Set(lib.map(d => d.cuisine).filter(Boolean))].sort(), [lib]);
   const dietOk = (d: LibDish) => { const t = d.name + ' ' + d.ing.map(i => i.n).join(' ');
@@ -44,8 +44,8 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
     const egg = d.tags.includes('eg') || /\begg/i.test(t); return p.diet === 'veg' ? !meat && !egg : p.diet === 'egg' ? !meat : true };
   const choices = useMemo(() => lib.filter(d => ['b', 'l', 'w', 's', 'sd', 'r'].includes(d.type) && dietOk(d) && (!p.cuisines.length || p.cuisines.includes(d.cuisine))), [lib, p.cuisines, p.diet]);
 
-  const valid = [name.trim().length > 0, !!p.state, people.length > 0 && people.every(x => x.label.trim()), true, p.cuisines.length > 0, p.familyFavs.length >= 3, true, true][step];
-  const next = () => { if (step === 1 && !p.cuisines.length) set({ cuisines: STATE_CUISINES[p.state] || ['North Indian', 'South Indian'] }); setStep(s => Math.min(STEPS.length - 1, s + 1)); scrollTo({ top: 0 }) };
+  const valid = [name.trim().length > 0, p.states.length > 0, people.length > 0 && people.every(x => x.label.trim()), true, p.cuisines.length > 0, p.familyFavs.length >= 3, true, true][step];
+  const next = () => { if (step === 1 && !p.cuisines.length) { const c = [...new Set(p.states.flatMap(x => STATE_CUISINES[x] || []))]; set({ cuisines: c.length ? c : ['North Indian', 'South Indian'] }) } setStep(s => Math.min(STEPS.length - 1, s + 1)); scrollTo({ top: 0 }) };
 
   async function finish() {
     setBusy(true);
@@ -72,8 +72,9 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
     <div className="su-card card" key={step}>
       {step === 0 && <><h1>Let's set up your family menu</h1><p>A few questions so every weekly menu fits your family, and your cook. Takes about three minutes.</p>
         <div className="f"><label htmlFor="su-n">Family name</label><input id="su-n" autoFocus maxLength={60} placeholder="The Nairs" value={name} onChange={e => setName(e.target.value)} /></div></>}
-      {step === 1 && <><h1>Where is your family from?</h1><p>Menus lean towards the food of your home state. You can still pick any cuisine next.</p>
-        <div className="statechips">{STATES.map(s => <button key={s} aria-pressed={p.state === s} onClick={() => set({ state: s, cuisines: [] })}>{s}</button>)}</div>
+      {step === 1 && <><h1>Where is your family from?</h1><p>Pick every state your family's food comes from: say, one for each partner, or where you live now. Menus mix food from all of them, and you can still pick any cuisine next.</p>
+        {p.states.length > 0 && <p className="pickcount">{p.states.join(' + ')}</p>}
+        <div className="statechips">{STATES.map(s => <button key={s} aria-pressed={p.states.includes(s)} onClick={() => { const st = p.states.includes(s) ? p.states.filter(x => x !== s) : [...p.states, s].slice(-4); set({ states: st, state: st[0] || '', cuisines: [] }) }}>{s}</button>)}</div>
         <div className="f"><label htmlFor="su-pl">Town or community (optional)</label><input id="su-pl" maxLength={60} placeholder="e.g. Thalassery, Udupi, Lucknow" value={p.place} onChange={e => set({ place: e.target.value })} /></div></>}
       {step === 2 && <><h1>Who eats at home?</h1><p>Ages set portion sizes. Add everyone who eats the family meals.</p>
         {people.map((x, i) => <div key={i} className="person"><input aria-label="Name" maxLength={40} value={x.label} onChange={e => setPeople(ps => ps.map((y, j) => j === i ? { ...y, label: e.target.value } : y))} placeholder="Name" />
@@ -86,13 +87,13 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
         <div className="seg big" role="group">{([['veg', 'Vegetarian'], ['egg', 'Veg + eggs'], ['nonveg', 'Non-vegetarian']] as const).map(([k, l]) => <button key={k} aria-pressed={p.diet === k} onClick={() => set({ diet: k })}>{l}</button>)}</div>
         {p.diet === 'nonveg' && <div className="f"><span className="lb">Which do you eat?</span><div className="toggles">{MEATS.map(([k, l]) => <button key={k} aria-pressed={p.meats.includes(k)} onClick={() => set({ meats: p.meats.includes(k) ? p.meats.filter(m => m !== k) : [...p.meats, k] })}>{l}</button>)}</div></div>}
         <label className="check"><input type="checkbox" checked={p.noOnionGarlic} onChange={e => set({ noOnionGarlic: e.target.checked })} /> No onion or garlic</label></>}
-      {step === 4 && <><h1>Which cuisines do you cook?</h1><p>We picked the usual ones for {p.state || 'your state'}. Add any others your family enjoys.</p>
+      {step === 4 && <><h1>Which cuisines do you cook?</h1><p>We picked the usual ones for {p.states.join(' and ') || 'your state'}. Add any others your family enjoys.</p>
         <div className="toggles">{allCuisines.map(c => <button key={c} aria-pressed={p.cuisines.includes(c)} onClick={() => set({ cuisines: p.cuisines.includes(c) ? p.cuisines.filter(x => x !== c) : [...p.cuisines, c] })}>{c}</button>)}</div></>}
       {step === 5 && <><h1>The family's favourites</h1><p>Pick at least three dishes the family loves. More picks, better menus. ({p.familyFavs.length} picked)</p>
         <Pick list={choices} sel={p.familyFavs} onChange={v => set({ familyFavs: v })} /></>}
       {step === 6 && <CookStep p={p} set={set} choices={choices} cookName={p.cook === 'shared' ? 'everyone who cooks' : p.cook === 'helper' ? 'your cook' : people[+p.cook]?.label || 'the cook'} />}
       {step === 7 && <><h1>All set</h1><p>Here's what we'll use. The cook's choices count most, so cooking stays easy; the family's favourites come up often.</p>
-        <ul className="summary"><li><b>{name}</b> · from {p.place ? p.place + ', ' : ''}{p.state}</li><li>{people.length} {people.length === 1 ? 'person' : 'people'}: {people.map(x => `${x.label} (${x.age})`).join(', ')}</li>
+        <ul className="summary"><li><b>{name}</b> · from {p.place ? p.place + ', ' : ''}{p.states.join(' + ')}</li><li>{people.length} {people.length === 1 ? 'person' : 'people'}: {people.map(x => `${x.label} (${x.age})`).join(', ')}</li>
           <li>{({ veg: 'Vegetarian', egg: 'Vegetarian with eggs', nonveg: 'Non-vegetarian: ' + p.meats.join(', ') } as any)[p.diet]}{p.noOnionGarlic ? ' · no onion or garlic' : ''}</li>
           <li>Cuisines: {p.cuisines.join(', ')}</li><li>{p.familyFavs.length} family favourites · cook: {p.cookUsual.length} usual, {p.cookLikes.length} enjoys, {p.cookAvoid.length} would rather not</li></ul>
         <p className="note">Any admin can change this later in Settings → Family taste.</p></>}

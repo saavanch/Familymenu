@@ -447,3 +447,4 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .rc:hover .art{transform:translateX(-50%) translateY(-6px) rotate(-3deg) scale(1.04)}
 [data-style=tactile] .rc .art{transform:translateX(-50%) rotate(-4deg)}
 .facts .yt{margin-left:0}
+.pickcount{font-weight:700;color:var(--accent,#2f6b4f);margin:.2rem 0 .6rem}
