@@ -64,7 +64,7 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
   const [ws, setWs] = useState(planningWeek()); const [preview, setPreview] = useState(false);
   useEffect(() => { const h = () => setView((location.hash.slice(1) as View) || 'week'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, []);
   const go = (v: View) => { location.hash = v === 'week' ? '' : v; setView(v); scrollTo({ top: 0, behavior: 'smooth' }) };
-  const admin = m.role === 'admin' && !preview; const primary = m.families.primary_admin_id === session.user.id;
+  const admin = m.role === 'admin' && !preview; const showSetup = (admin && !!fq.data && !fq.data.settingsRow?.onboarded) || view === 'setup'; const primary = m.families.primary_admin_id === session.user.id;
   const ctx = useMemo(() => fq.data ? { session, uid: session.user.id, fid: m.family_id, family: m.families, role: m.role, admin, primary, fd: fq.data, ws, setWs, go, memberships, switchFamily, preview, setPreview } : null,
     [fq.data, ws, admin, preview, memberships]);
   return <>
@@ -75,11 +75,11 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
       <ProfileMenu name={session.user.user_metadata?.full_name || session.user.email || ''} email={session.user.email || ''} role={preview ? 'Previewing as User' : admin ? (primary ? 'Primary admin' : 'Admin') : 'User'} superAdmin={!!fq.data?.superAdmin} current={view} go={go} />
     </div></header>
     <main>{!ctx ? (fq.error ? <><Ready /><p className="note">Could not load your family. {String((fq.error as any).message || '')}</p></> : null) :
-      (admin && fq.data && !fq.data.settingsRow?.onboarded) || view === 'setup' ? <Setup fid={m.family_id} initialName={m.families.name} onDone={() => { qc2.invalidateQueries({ queryKey: ['family', m.family_id] }); go('week') }} /> :
+      showSetup ? <Setup fid={m.family_id} initialName={m.families.name} onDone={() => { qc2.invalidateQueries({ queryKey: ['family', m.family_id] }); go('week') }} onCancel={fq.data?.settingsRow?.onboarded ? () => go('settings') : undefined} /> :
       <AppCtx.Provider value={ctx as Ctx}><SheetProvider><Ready /><div className="view enter" key={view}>
         {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : <SettingsView />}
       </div></SheetProvider></AppCtx.Provider>}</main>
-    <nav className="tabs" aria-label="Sections">{TABS.map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>
+    {!showSetup && <nav className="tabs" aria-label="Sections">{TABS.map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>}
   </>;
 }
 

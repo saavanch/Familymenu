@@ -25,7 +25,7 @@ const MEATS = [['chicken', 'Chicken'], ['fish', 'Fish & seafood'], ['mutton', 'M
 const weightFor = (age: number) => age >= 18 ? 1 : age >= 13 ? .85 : age >= 8 ? .7 : age >= 4 ? .5 : .3;
 const STEPS = ['Family', 'Where from', 'People', 'Food rules', 'Cuisines', 'Favourites', 'The cook', 'Ready'];
 
-export function Setup({ fid, initialName, onDone }: { fid?: string; initialName?: string; onDone: (fid: string) => void }) {
+export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; initialName?: string; onDone: (fid: string) => void; onCancel?: () => void }) {
   const toast = useToast(); const [step, setStep] = useState(0); const [busy, setBusy] = useState(false); const [lib, setLib] = useState<LibDish[]>([]);
   const [name, setName] = useState(initialName || '');
   const [people, setPeople] = useState<Person[]>([{ label: 'Me', age: 35, w: 1 }]);
@@ -97,7 +97,7 @@ export function Setup({ fid, initialName, onDone }: { fid?: string; initialName?
           <li>Cuisines: {p.cuisines.join(', ')}</li><li>{p.familyFavs.length} family favourites · cook: {p.cookUsual.length} usual, {p.cookLikes.length} enjoys, {p.cookAvoid.length} would rather not</li></ul>
         <p className="note">Any admin can change this later in Settings → Family taste.</p></>}
     </div>
-    <div className="su-nav">{step > 0 && <button className="btn g" onClick={() => setStep(s => s - 1)}><Icon n="left" />Back</button>}
+    <div className="su-nav">{step > 0 ? <button className="btn g" onClick={() => setStep(s => s - 1)}><Icon n="left" />Back</button> : onCancel && <button className="btn g" onClick={onCancel}>Cancel</button>}
       {step < STEPS.length - 1 ? <button className="btn p" disabled={!valid} onClick={next}>Next<Icon n="right" /></button>
         : <button className="btn p" disabled={busy} onClick={finish}><Icon n="sparkle" />{busy ? 'Building your menu…' : 'Build my weekly menu'}</button>}</div>
   </div>;
