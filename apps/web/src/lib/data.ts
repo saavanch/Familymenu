@@ -11,12 +11,12 @@ export interface DinerRow { id: string; label: string; age: number; is_adult: bo
 export interface PantryRow { id: string; name: string; unit: 'g' | 'ml' | 'pc' | 'tsp'; qty: number; low_at: number; updated_at: string }
 export interface SkipRow { diner_id: string; day: string; slot: string }
 export interface FamilyData {
-  settingsRow: any; settings: Settings; diners: DinerRow[]; lib: Library; dishRows: Record<string, { rowId: string; scope: string; origin: string | null; owner: string | null }>;
+  settingsRow: any; settings: Settings; diners: DinerRow[]; lib: Library; fits: (id: string) => boolean; mine: { has: (id: string) => boolean; curated: boolean }; stateOff: string[]; dishRows: Record<string, { rowId: string; scope: string; origin: string | null; owner: string | null }>;
   fruitRows: Fruit[]; drinkRows: Drink[]; weeks: Record<string, WeekRow>; flags: Record<string, any>;
   pantry: PantryRow[]; favs: { diner_id: string; dish_id: string }[]; skips: SkipRow[]; cooked: Set<string>; superAdmin: boolean;
 }
 /** What is fetched and cached on the device: plain JSON only (no functions or Sets), so it survives being saved for offline use. */
-export type FamilyRaw = Omit<FamilyData, 'lib' | 'cooked' | 'settings'> & { lib: Omit<Library, 'enabled'>; off: string[]; cooked: string[] };
+export type FamilyRaw = Omit<FamilyData, 'lib' | 'cooked' | 'settings' | 'mine' | 'fits'> & { lib: Omit<Library, 'enabled'>; off: string[]; cooked: string[]; mine: string[]; stateOff: string[] };
 const hydrated = new WeakMap<object, FamilyData>();
 /** Rebuild the runtime view (rotation check, cooked days, planner settings) from the cached JSON. */
 export function hydrate(raw: FamilyRaw): FamilyData {
@@ -26,8 +26,13 @@ export function hydrate(raw: FamilyRaw): FamilyData {
   // the family's food rules and the cook's "rather not" list take dishes out of rotation (not out of the library)
   for (const d of Object.values(raw.lib.dishes)) if (breaksRules(d, prof)) off.add(d.id);
   for (const id of taste.avoid || []) if (!(raw.favs || []).some(f => f.dish_id === id)) off.add(id);
-  const lib: Library = { ...raw.lib, enabled: (id: string) => !off.has(id) && !off.has(raw.dishRows[id]?.rowId) };
-  const fd: FamilyData = { ...raw, lib, cooked: new Set(Array.isArray(raw.cooked) ? raw.cooked : []), settings: toSettings(raw.settingsRow, raw.diners), pantry: raw.pantry || [], favs: raw.favs || [], skips: raw.skips || [], superAdmin: !!raw.superAdmin };
+  const fits = (id: string) => !off.has(id) && !off.has(raw.dishRows[id]?.rowId);
+  // My recipes: once a family has its own list, the planner and swaps only use dishes on it (fruits and drinks keep their own on/off)
+  const mine = new Set(Array.isArray(raw.mine) ? raw.mine : []); const curated = !!raw.settingsRow?.curated;
+  const stOff = new Set(Array.isArray(raw.stateOff) ? raw.stateOff : []);
+  const isMine = (id: string) => { const d = raw.lib.dishes[id]; if (!d) return true; if (d.custom) return !stOff.has(raw.dishRows[id]?.rowId); return curated ? mine.has(id) : !stOff.has(raw.dishRows[id]?.rowId || id) };
+  const lib: Library = { ...raw.lib, enabled: (id: string) => fits(id) && isMine(id) };
+  const fd: FamilyData = { ...raw, lib, fits, mine: { has: isMine, curated }, cooked: new Set(Array.isArray(raw.cooked) ? raw.cooked : []), settings: toSettings(raw.settingsRow, raw.diners), pantry: raw.pantry || [], favs: raw.favs || [], skips: raw.skips || [], superAdmin: !!raw.superAdmin };
   hydrated.set(raw, fd); return fd;
 }
 
@@ -35,7 +40,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 /* ---------- mapping ---------- */
 const toDish = (r: any): Dish => ({ id: r.origin_id && r.scope === 'family' ? r.origin_id : r.id, name: r.name, type: r.type, goes: r.goes, p: +r.protein, c: +r.carbs, f: +r.fibre, tags: r.tags || [], chut: r.chutneys || [],
-  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
+  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', core: !!r.core, owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
 export function toSettings(s: any, diners: DinerRow[]): Settings {
   if (!s) return DEFAULT_SETTINGS;
   return { diners: diners.map(d => ({ label: d.label, age: d.age, w: +d.portion_weight, adult: d.is_adult, diet: d.diet || s.profile?.diet || undefined })), dinnerShare: +s.dinner_share, treatCap: s.treat_cap, anchors: s.anchors, startRice: s.start_rice,
@@ -67,6 +72,8 @@ export async function loadFamily(fid: string): Promise<FamilyRaw> {
   for (const r of (dishes as any[]).filter(r => r.scope === 'global')) { dishMap[r.id] = toDish(r); dishRows[r.id] = { rowId: r.id, scope: 'global', origin: null, owner: null } }
   for (const r of (dishes as any[]).filter(r => r.scope === 'family' && r.family_id === fid)) { const d = toDish(r); if (!d.photo && dishMap[d.id]) d.photo = dishMap[d.id].photo; dishMap[d.id] = d; dishRows[d.id] = { rowId: r.id, scope: 'family', origin: r.origin_id, owner: r.owner_user_id } }
   const off = new Set((state as any[]).filter(s => !s.enabled).map(s => s.dish_id));
+  const byRow: Record<string, string> = {}; for (const [id, m] of Object.entries(dishRows)) byRow[m.rowId] = id;
+  const mineIds = (state as any[]).filter(s => s.enabled && byRow[s.dish_id]).map(s => byRow[s.dish_id]);
   const stRows = await Promise.all([supabase.from('starter_fruits').select('id,photo_url'), supabase.from('starter_drinks').select('id,photo_url')]);
   const stP: Record<string, string> = {}; for (const r of stRows) for (const x of (r.data ?? []) as any[]) if (x.photo_url) stP[x.id] = x.photo_url;
   const fr: Fruit[] = (fruits as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, q: +r.quantity, u: r.unit, enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id], regions: r.regions || [] }));
@@ -75,7 +82,7 @@ export async function loadFamily(fid: string): Promise<FamilyRaw> {
   const lib = { dishes: dishMap, fruits: fr, drinks: dr };
   const flags: Record<string, any> = {}; for (const f of flagRows as any[]) if (f.scope === 'platform' && !(f.key in flags)) flags[f.key] = f.value; for (const f of flagRows as any[]) if (f.scope === 'family' && f.family_id === fid) flags[f.key] = f.value;
   const dinerRows = diners as DinerRow[];
-  return { settingsRow, diners: dinerRows, lib, off: offIds, dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
+  return { settingsRow, diners: dinerRows, lib, off: offIds, mine: mineIds, stateOff: [...off] as string[], dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
     pantry: (pantry as any[]).map(r => ({ ...r, qty: +r.qty, low_at: +r.low_at })), favs: favs as any[], skips: skips as SkipRow[], cooked: (cooked as any[]).map(r => r.day), superAdmin: sa.data === true };
 }
 
@@ -195,3 +202,27 @@ export async function writeWeek(fid: string, w: { week_start: string; status: st
   finally { if (navigator.onLine) queryClient.invalidateQueries({ queryKey: ['family', fid] }) }
 }
 export const discardDrafts = (fid: string) => supabase.rpc('discard_drafts', { p_family: fid });
+
+/** Starting "My recipes" for a family: their picks and taste, dishes from home, and enough of each kind for a full week. */
+export function pickMine(fd: FamilyData): string[] {
+  const pr = fd.settingsRow?.profile || {}; const boost: Record<string, number> = fd.settingsRow?.taste?.boost || {};
+  const homes: string[] = pr.states?.length ? pr.states : pr.state ? [pr.state] : []; const cuis: string[] = pr.cuisines || [];
+  const picked = new Set<string>([...(pr.familyFavs || []), ...(pr.cookUsual || []), ...(pr.cookLikes || []), ...fd.favs.map(f => f.dish_id)]);
+  const all = Object.values(fd.lib.dishes).filter(d => !d.custom && fd.fits(d.id));
+  const score = (d: Dish) => (picked.has(d.id) ? 10 : 0) + (boost[d.id] || 0) * 3 + (homes.includes(d.region || '') ? 1.5 : 0) + (cuis.includes(d.cuisine || '') ? 1 : 0) + (d.core ? 1 : 0);
+  const out = new Set<string>(); const sorted = [...all].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+  const profiled = !!(pr.cuisines?.length || Object.keys(boost).length);
+  for (const d of sorted) if (picked.has(d.id) || boost[d.id] >= 1 || (!profiled && d.core) || (d.core && ['r', 'br', 'c'].includes(d.type)) || (d.core && (d.tags.includes('basic') || d.tags.includes('sp')))) out.add(d.id);
+  const need = (f: (d: Dish) => boolean, n: number) => { let have = [...out].filter(id => f(fd.lib.dishes[id])).length; for (const d of sorted) { if (have >= n) break; if (!out.has(d.id) && f(d)) { out.add(d.id); have++ } } };
+  need(d => d.type === 'b', 10); need(d => d.type === 's', 10); need(d => d.type === 's' && d.tags.includes('sp'), 3); need(d => d.type === 'sd', 6); need(d => d.type === 'w', 5);
+  need(d => d.type === 'l', 18); need(d => d.type === 'l' && (d.goes === 'R' || d.goes === 'E'), 7); need(d => d.type === 'l' && ['T', 'E', 'S'].includes(d.goes), 7);
+  need(d => d.type === 'l' && d.tags.includes('ck'), 3); need(d => d.type === 'l' && d.tags.includes('pn'), 3); need(d => d.type === 'r', 4); need(d => d.type === 'br', 3);
+  return [...out];
+}
+/** Fill My recipes (only adds; dishes the family took out stay out) and switch the family to using it. */
+export async function seedMine(fd: FamilyData, fid: string) {
+  const skip = new Set(fd.stateOff); const rows = pickMine(fd).map(id => fd.dishRows[id]?.rowId || id).filter(r => !skip.has(r)).map(dish_id => ({ family_id: fid, dish_id, enabled: true }));
+  for (let i = 0; i < rows.length; i += 200) { const { error } = await supabase.from('dish_state').upsert(rows.slice(i, i + 200)); if (error) throw error }
+  const { error } = await supabase.from('family_settings').update({ curated: true }).eq('family_id', fid); if (error) throw error;
+  return rows.length;
+}

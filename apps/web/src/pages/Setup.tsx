@@ -63,7 +63,7 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
         const { error } = old?.[i] ? await supabase.from('diners').update(row).eq('id', old[i].id) : await supabase.from('diners').insert({ ...row, family_id: id }); if (error) throw error }
       for (const o of (old || []).slice(people.length)) await supabase.from('diners').delete().eq('id', o.id);
       const diet = loosest(people); const anchors = diet === 'veg' || diet === 'vegan' ? { chicken: [], paneer: [1, 3], sprouts: [1, 3, 4] } : diet === 'egg' || !p.meats.includes('chicken') ? { chicken: [], paneer: [1, 3], sprouts: [1, 3, 4] } : undefined;
-      const { error: se } = await supabase.from('family_settings').update({ profile: { ...p, diet, cook: people[+p.cook]?.label ?? p.cook }, onboarded: true, ...(anchors ? { anchors } : {}) }).eq('family_id', id!);
+      const { error: se } = await supabase.from('family_settings').update({ profile: { ...p, diet, cook: people[+p.cook]?.label ?? p.cook }, onboarded: true, curated: false, ...(anchors ? { anchors } : {}) }).eq('family_id', id!);
       if (se) throw se;
       await supabase.rpc('discard_drafts', { p_family: id });
       try { await callFn('taste', { family_id: id }) } catch { toast('Saved. Taste ranking will finish later.') }

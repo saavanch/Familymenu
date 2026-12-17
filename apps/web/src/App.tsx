@@ -3,7 +3,8 @@ import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { planningWeek } from '@family-menu/planner';
 import { supabase } from './lib/supabase';
-import { useFamily, useSyncState, type FamilyData, type Membership } from './lib/data';
+import { seedMine, useFamily, useSyncState, type FamilyData, type Membership } from './lib/data';
+import { supabase as sb } from './lib/supabase';
 import { Icon, Ready, SheetProvider, useToast } from './lib/ui';
 import { SignIn } from './pages/SignIn';
 import { Setup } from './pages/Setup';
@@ -63,6 +64,10 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
   const [view, setView] = useState<View>(() => (location.hash.slice(1) as View) || 'week');
   const [ws, setWs] = useState(planningWeek()); const [preview, setPreview] = useState(false);
   useEffect(() => { const h = () => setView((location.hash.slice(1) as View) || 'week'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, []);
+  // first time after setup (or after redoing it): build My recipes, then plan from it
+  const seeding = useRef(false);
+  useEffect(() => { const fd = fq.data; if (!fd || m.role !== 'admin' || !fd.settingsRow?.onboarded || fd.settingsRow?.curated || seeding.current) return; seeding.current = true;
+    seedMine(fd, m.family_id).then(() => sb.rpc('discard_drafts', { p_family: m.family_id })).then(() => qc2.invalidateQueries({ queryKey: ['family', m.family_id] })).catch(() => { }).finally(() => { seeding.current = false }) }, [fq.data]);
   const go = (v: View) => { location.hash = v === 'week' ? '' : v; setView(v); scrollTo({ top: 0, behavior: 'smooth' }) };
   const admin = m.role === 'admin' && !preview; const showSetup = (admin && !!fq.data && !fq.data.settingsRow?.onboarded) || view === 'setup'; const primary = m.families.primary_admin_id === session.user.id;
   const ctx = useMemo(() => fq.data ? { session, uid: session.user.id, fid: m.family_id, family: m.families, role: m.role, admin, primary, fd: fq.data, ws, setWs, go, memberships, switchFamily, preview, setPreview } : null,

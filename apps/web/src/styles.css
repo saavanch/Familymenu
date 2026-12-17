@@ -461,3 +461,5 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .qbtn:hover{background:var(--soft)}.qbtn small.tap{opacity:.6}
 .qedit{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .qedit .lnk{border:0;background:none;color:var(--pri);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:0}
+.scope-note{margin:-2px 0 10px;font-size:13px}
+.seg button small{opacity:.65;font-weight:600;margin-left:4px}
