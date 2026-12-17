@@ -538,3 +538,20 @@ button:active{transform:scale(.97)}
 .addlist li:last-child{border-bottom:0}
 .addlist .nm{flex:1;font-size:16px;font-weight:650}.addlist .nm small{display:block;color:var(--mute);font-weight:500;font-size:13px}
 .addlist .btn{min-width:110px;justify-content:center}
+/* ---- recipe panel ---- */
+.sheet>.sh-x{position:absolute;right:14px;top:14px;z-index:5;width:46px;height:46px;background:var(--card);box-shadow:var(--sh2);border-radius:50%}
+.sh-edit{position:absolute;right:70px;top:14px;z-index:4;display:inline-flex;align-items:center;gap:6px;min-height:46px;padding:0 16px;border-radius:99px;background:var(--card);box-shadow:var(--sh);font-weight:700;font-size:15px;color:var(--ink)}
+.sh-edit .i{width:18px;height:18px}
+.sheet .in>.facts:first-child,.sheet .in .facts{margin-top:14px}
+.sh-top{padding-bottom:26px}
+.btn.danger{background:#b3261e;color:#fff;border-color:#b3261e;font-weight:700}
+.btn.danger:hover{background:#8c1d18}
+.btn.danger .i{color:#fff}
+/* ---- recipes: two main tabs ---- */
+.maintabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--soft);padding:6px;border-radius:20px;margin:6px 0 14px}
+.maintabs button{min-height:60px;border-radius:15px;font-size:19px;font-weight:800;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:background .2s,color .2s}
+.maintabs button small{font-size:13px;font-weight:600;opacity:.8}
+.maintabs button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:var(--sh);outline:2.5px solid var(--ink);outline-offset:-2.5px}
+.fab{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:8px;min-height:58px;padding:0 22px 0 18px;border-radius:99px;background:var(--pri);color:var(--on,#fff);font-weight:800;font-size:16px;box-shadow:0 10px 26px rgb(0 0 0/.22)}
+.fab .i{width:24px;height:24px}
+.fab:active{transform:scale(.96)}

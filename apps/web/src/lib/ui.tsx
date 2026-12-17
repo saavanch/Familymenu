@@ -44,8 +44,14 @@ interface SheetState { node: ReactNode; from: DOMRect | null }
 const SheetCtx = createContext<{ open: (n: ReactNode, from?: Element | null) => void; close: () => void }>({ open: () => { }, close: () => { } });
 export function SheetProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<SheetState | null>(null); const ref = useRef<HTMLDivElement>(null); const last = useRef<Element | null>(null);
-  const open = useCallback((node: ReactNode, from?: Element | null) => { last.current = from || document.activeElement; setS({ node, from: from ? from.getBoundingClientRect() : null }) }, []);
-  const close = useCallback(() => { setS(null); (last.current as HTMLElement | null)?.focus?.({ preventScroll: true }) }, []);
+  // the phone's back button closes the panel: opening adds a history step, back (or close) removes it
+  const isOpen = useRef(false);
+  const shut = useCallback(() => { isOpen.current = false; setS(null); (last.current as HTMLElement | null)?.focus?.({ preventScroll: true }) }, []);
+  const open = useCallback((node: ReactNode, from?: Element | null) => { last.current = from || document.activeElement;
+    if (!isOpen.current) { isOpen.current = true; try { history.pushState({ ...(history.state || {}), fmSheet: 1 }, '') } catch { /* ignore */ } }
+    setS({ node, from: from ? from.getBoundingClientRect() : null }) }, []);
+  const close = useCallback(() => { if (!isOpen.current) return; if (history.state?.fmSheet) history.back(); else shut() }, [shut]);
+  useEffect(() => { const pop = () => { if (isOpen.current) shut() }; addEventListener('popstate', pop); return () => removeEventListener('popstate', pop) }, [shut]);
   useLayoutEffect(() => {
     const el = ref.current; if (!el || !s) return;
     const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -60,11 +66,12 @@ export function SheetProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (s) setTimeout(() => (ref.current?.querySelector('input,button') as HTMLElement | null)?.focus({ preventScroll: true }), 60) }, [!!s]);
   return <SheetCtx.Provider value={{ open, close }}>{children}
     <div className={'scrim' + (s ? ' open' : '')} onClick={close} />
-    <div ref={ref} className={'sheet' + (s ? ' open' : '')} role="dialog" aria-modal="true" aria-label="Details"><div className="sc">{s?.node}</div></div>
+    <div ref={ref} className={'sheet' + (s ? ' open' : '')} role="dialog" aria-modal="true" aria-label="Details">{s && <button type="button" className="ib sh-x" onClick={close} aria-label="Close"><Icon n="x" /></button>}<div className="sc">{s?.node}</div></div>
   </SheetCtx.Provider>;
 }
 export const useSheet = () => useContext(SheetCtx);
-export const CloseBtn = () => { const { close } = useSheet(); return <button type="button" className="ib sh-x" onClick={close} aria-label="Close"><Icon n="x" /></button> };
+/** The close button now lives on the panel itself (always visible while scrolling); kept so older panels still compile. */
+export const CloseBtn = () => null;
 
 export function useTheme() {
   const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('familymenu.theme') || 'system' } catch { return 'system' } });

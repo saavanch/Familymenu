@@ -29,10 +29,10 @@ export function LibraryView() {
   const ruleOff = (id: string) => !fd.fits(id) && !fd.stateOff.includes(fd.dishRows[id]?.rowId || id);
   const label = (x: Dish) => x.chk ? <> · <em className="chk">Check ingredients</em></> : scope === 'all' ? (ruleOff(x.id) ? ' · Not for your food rules' : fd.mine.has(x.id) ? ' · In My recipes' : '') : !on(x.id) ? ' · Off' : x.custom ? ' · Family' : '';
   return <>
-    <div className="ph"><div><h1>Recipes</h1><p>{Object.keys(fd.lib.dishes).length} dishes, {fd.lib.fruits.length} fruits, {fd.lib.drinks.length} drinks. Tap a card to open it.</p></div>
-      <div className="acts"><button className="btn p" onClick={e => open(tab === 'dishes' ? <EditDish id={null} /> : <ProduceForm kind={tab} />, e.currentTarget)}><Icon n="plus" />Add {tab === 'dishes' ? 'recipe' : tab === 'fruits' ? 'fruit' : 'drink'}</button></div></div>
-    <div className="lt"><div className="seg" role="group" aria-label="Library section">{(['dishes', 'fruits', 'drinks'] as const).map(k => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k}>{cap(k)}</button>)}</div>
-      {tab === 'dishes' && <div className="seg" role="group" aria-label="Which recipes"><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>My recipes <small>{nMine}</small></button><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>All recipes <small>{Object.keys(fd.lib.dishes).length}</small></button></div>}
+    <div className="ph"><div><h1>Recipes</h1></div></div>
+    <div className="maintabs" role="tablist" aria-label="Which recipes"><button role="tab" aria-selected={scope === 'mine'} onClick={() => setScope('mine')}>My recipes<small>{nMine + fd.lib.fruits.filter(f => on(f.id)).length + fd.lib.drinks.filter(d => on(d.id)).length} items</small></button>
+      <button role="tab" aria-selected={scope === 'all'} onClick={() => setScope('all')}>All recipes<small>{Object.keys(fd.lib.dishes).length + fd.lib.fruits.length + fd.lib.drinks.length} items</small></button></div>
+    <div className="lt"><div className="seg" role="group" aria-label="Kind">{(['dishes', 'fruits', 'drinks'] as const).map(k => <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k}>{cap(k)}</button>)}</div>
       {tab === 'dishes' && <label className="search"><Icon n="search" /><input type="search" placeholder="Search dishes, tags or ingredients" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" /></label>}</div>
     {tab === 'dishes' ? <>
       <p className="note scope-note">{scope === 'mine' ? 'Your weekly menu and swaps only use these dishes. Find more in All recipes and add them here.' : 'Every recipe in the shared library. Open one and tap Add to My recipes to cook it, plan it or change it for your family.'}</p>
@@ -41,9 +41,10 @@ export function LibraryView() {
       <div className="grid lib-grid">{list.map((x, i) => <button key={x.id} className={'rc' + ((scope === 'all' ? !ruleOff(x.id) : on(x.id)) ? '' : ' off')} style={{ ...col(x.type), ['--i' as any]: Math.min(i, 16) }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={dishPic(x as any)} /><span className="ty">{TYPE[x.type]}{x.cuisine ? ' · ' + x.cuisine : ''}{label(x)}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button>)}{!list.length && <div className="empty">{scope === 'mine' && !q && type === 'all' ? 'No recipes yet. Open All recipes and add the dishes you cook.' : 'No recipes match.'}</div>}</div></>
-      : <div className="grid lib-grid">{[...(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks)].sort((a: any, b: any) => prodRank(b) - prodRank(a) || a.name.localeCompare(b.name)).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
+      : <div className="grid lib-grid">{[...(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks)].filter((x: any) => scope === 'all' || on(x.id)).sort((a: any, b: any) => prodRank(b) - prodRank(a) || a.name.localeCompare(b.name)).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={t === 'fr' ? fruitPic(x) : drinkPic(x)} /><span className="ty">{TYPE[t]}{local(x) ? ' · Local' : ''}{x.gap ? ' · fills ' + x.gap : ''}{!on(x.id) ? ' · Off' : t === 'dr' && !x.kid ? ' · Adults only' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button> })}</div>}
+    {scope === 'mine' && <button className="fab" onClick={e => open(tab === 'dishes' ? <EditDish id={null} /> : <ProduceForm kind={tab} />, e.currentTarget)}><Icon n="plus" />Add {tab === 'dishes' ? 'recipe' : tab === 'fruits' ? 'fruit' : 'drink'}</button>}
   </>;
 }
 
@@ -80,13 +81,13 @@ export function RecipeSheet({ id }: { id: string }) {
   const [sure, setSure] = useState(false);
   async function toggle() { const row = fd.dishRows[id]?.rowId || id; const isProd = !fd.lib.dishes[id];
     const { error } = isProd ? await supabase.from(fd.lib.fruits.some(f => f.id === id) ? 'fruits' : 'drinks').update({ enabled: !on }).eq('id', id) : await supabase.from('dish_state').upsert({ family_id: fid, dish_id: row, enabled: !on });
-    if (error) return toast(error.message); await discardDrafts(fid); refresh(qc, fid); toast(on ? 'Taken out of rotation' : 'Back in rotation'); close() }
+    if (error) return toast(error.message); await discardDrafts(fid); refresh(qc, fid); toast(on ? 'Removed from My recipes' : 'Added to My recipes'); close() }
   const pr: any = fd.lib.fruits.find(o => o.id === id) || fd.lib.drinks.find(o => o.id === id);
   if (pr) { const t = fd.lib.fruits.includes(pr) ? 'fr' : 'dr'; const ing = t === 'fr' ? [{ n: pr.name, q: pr.q, u: pr.u }] : pr.ing;
     return <div style={col(t)}><div className="sh-top"><Art svg={t === 'fr' ? fruitPic(pr, 'float hero', 'lg') : drinkPic(pr, 'float hero', 'lg')} /><CloseBtn /><span className="ty">{TYPE[t]}</span><h2>{pr.name}</h2>
       <div className="tags">{t === 'dr' && <span>{pr.kid ? 'Fine for children' : 'Adults only'}</span>}{pr.gap && <span>Fills a {pr.gap} gap</span>}</div></div>
       <div className="in"><Macros x={pr} /><Ingredients ing={ing} home={t === 'dr' && !pr.kid ? portions(fd.settings) - childWeight(fd.settings) : portions(fd.settings)} />
-        {admin && <div className="sh-acts"><button className="btn" onClick={toggle}>{on ? 'Take out of rotation' : 'Put back in rotation'}</button>
+        {admin && <div className="sh-acts"><button className="btn" onClick={toggle}>{on ? 'Remove from My recipes' : 'Add to My recipes'}</button>
           <button className="btn g" onClick={async () => { if (!sure) return setSure(true); const { error } = await supabase.from(t === 'fr' ? 'fruits' : 'drinks').delete().eq('id', id); if (error) return toast(error.message); await discardDrafts(fid); refresh(qc, fid); close(); toast('Removed') }}><Icon n="trash" />{sure ? 'Tap again to remove' : 'Remove'}</button></div>}</div></div> }
   const x = fd.lib.dishes[id]; if (!x) return null; const meta = fd.dishRows[id];
   const mine = fd.mine.has(id);
@@ -98,7 +99,7 @@ export function RecipeSheet({ id }: { id: string }) {
   const home = portions(fd.settings) * (['l', 'w', 'r', 'br', 'sd'].includes(x.type) ? 1 + fd.settings.dinnerShare : 1);
   async function share() { const { error } = await supabase.rpc('submit_dish', { p_dish: meta.rowId }); if (error) return toast(error.message.replace(/^.*?: /, '')); refresh(qc, fid); toast('Sent for approval. Once approved, every family can use it.') }
   async function del() { if (!sure) return setSure(true); const { error } = await supabase.from('dishes').delete().eq('id', meta.rowId); if (error) return toast(error.message); await discardDrafts(fid); refresh(qc, fid); close(); toast(isCopy ? 'Reset to the original recipe' : 'Recipe deleted') }
-  return <div style={col(x.type)}><div className="sh-top"><Art svg={dishPic(x as any, 'float hero', 'lg')} /><CloseBtn /><span className="ty">{TYPE[x.type]}{goes ? ' · ' + goes : ''}{x.custom ? ' · family recipe' : ''}</span><h2>{x.name}</h2>
+  return <div style={col(x.type)}><div className="sh-top"><Art svg={dishPic(x as any, 'float hero', 'lg')} /><CloseBtn />{canEdit && <button className="sh-edit" onClick={() => open(<EditDish id={id} />)} aria-label={'Edit ' + x.name}><Icon n="edit" />{x.custom ? 'Edit' : 'Customise'}</button>}<span className="ty">{TYPE[x.type]}{goes ? ' · ' + goes : ''}{x.custom ? ' · family recipe' : ''}</span><h2>{x.name}</h2>
     <div className="tags">{x.cuisine && <span>{x.cuisine}</span>}{x.tags.filter(t => TAGN[t] && !(x.cuisine && TAGN[t] === x.cuisine)).map(t => <span key={t}>{TAGN[t]}</span>)}{mine && !on && <span>Doesn't fit your food rules</span>}{mine && <span>In My recipes</span>}{x.submission && x.submission !== 'none' && <span>{({ pending: 'Waiting for approval', approved: 'In the shared library', rejected: 'Not accepted' } as any)[x.submission]}</span>}</div></div>
     <div className="in">{x.chk && <div className="warnbox">Check ingredients: these quantities and figures are placeholders until your family edits this recipe.</div>}
       <Facts x={x} /><Amount x={x} /><FavRow dishId={id} /><Ingredients ing={x.ing} home={home} />
@@ -107,8 +108,7 @@ export function RecipeSheet({ id }: { id: string }) {
       {!!x.prep.length && <div className="sec"><h3>Prep ahead</h3><div className="prepn">{x.prep.map((p, i) => <div key={i}><b>{p.k === 'S' ? 'Sunday' : 'Evening before'}</b> · {p.t}</div>)}</div></div>}
       {!mine && <p className="note">Add this to My recipes to plan it, swap it in or change it for your family.{!admin && ' Ask a family admin to add it.'}</p>}
       <div className="sh-acts">{!mine && admin && <button className="btn p" onClick={() => setMine(true)}><Icon n="plus" />Add to My recipes</button>}
-        {canEdit && <button className="btn" onClick={() => open(<EditDish id={id} />)}><Icon n="edit" />{x.custom ? 'Edit' : 'Customise for my family'}</button>}
-        {mine && admin && <button className="btn" onClick={() => setMine(false)}><Icon n="x" />Remove from My recipes</button>}
+        {mine && admin && <button className="btn danger" onClick={() => { if (!sure) return setSure(true); setMine(false) }}><Icon n="trash" />{sure ? 'Tap again to remove' : 'Remove from My recipes'}</button>}
         {x.custom && canEdit && <PhotoButton rowId={meta.rowId} status={x.photoStatus} />}
         {x.custom && canEdit && !isCopy && x.submission !== 'pending' && x.submission !== 'approved' && <button className="btn" onClick={share}><Icon n="share" />Share to the library</button>}
         {x.custom && canEdit && <button className="btn g" onClick={del}><Icon n={isCopy ? 'undo' : 'trash'} />{sure ? 'Tap again to confirm' : isCopy ? 'Reset to original' : 'Delete'}</button>}</div></div></div>;
