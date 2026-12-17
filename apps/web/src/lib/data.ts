@@ -40,7 +40,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 /* ---------- mapping ---------- */
 const toDish = (r: any): Dish => ({ id: r.origin_id && r.scope === 'family' ? r.origin_id : r.id, name: r.name, type: r.type, goes: r.goes, p: +r.protein, c: +r.carbs, f: +r.fibre, tags: r.tags || [], chut: r.chutneys || [],
-  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', core: !!r.core, owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
+  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', core: !!r.core, parts: r.parts || [], owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
 export function toSettings(s: any, diners: DinerRow[]): Settings {
   if (!s) return DEFAULT_SETTINGS;
   return { diners: diners.map(d => ({ label: d.label, age: d.age, w: +d.portion_weight, adult: d.is_adult, diet: d.diet || s.profile?.diet || undefined })), dinnerShare: +s.dinner_share, treatCap: s.treat_cap, anchors: s.anchors, startRice: s.start_rice,

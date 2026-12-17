@@ -3,7 +3,7 @@
 
 export type DishType = 'b' | 'l' | 'w' | 's' | 'sd' | 'r' | 'br' | 'c' | 'so' | 'ds' | 'sa';
 export interface Ingredient { n: string; q: number; u: 'g' | 'ml' | 'pc' | 'tsp' | 'tbsp' }
-export interface Dish { id: string; name: string; type: DishType; goes: '' | 'R' | 'T' | 'E' | 'S' | 'solo'; p: number; c: number; f: number; tags: string[]; chut: string[]; ing: Ingredient[]; prep: { k: 'S' | 'N'; t: string }[]; steps: string[]; chk?: boolean; custom?: boolean; owner?: string | null; cuisine?: string; region?: string; portionG?: number | null; kcal?: number | null; timeMin?: number | null; serves?: string | null; photo?: string | null; photoStatus?: string; submission?: string; core?: boolean }
+export interface Dish { id: string; name: string; type: DishType; goes: '' | 'R' | 'T' | 'E' | 'S' | 'solo'; p: number; c: number; f: number; tags: string[]; chut: string[]; ing: Ingredient[]; prep: { k: 'S' | 'N'; t: string }[]; steps: string[]; chk?: boolean; custom?: boolean; owner?: string | null; cuisine?: string; region?: string; portionG?: number | null; kcal?: number | null; timeMin?: number | null; serves?: string | null; photo?: string | null; photoStatus?: string; submission?: string; core?: boolean; parts?: string[] }
 export interface Fruit { id: string; name: string; p: number; c: number; f: number; q: number; u: 'pc' | 'g'; enabled?: boolean; photo?: string | null; regions?: string[] }
 export interface Drink { id: string; name: string; p: number; c: number; f: number; kid: boolean; gap: '' | 'fibre' | 'protein'; ing: Ingredient[]; enabled?: boolean; photo?: string | null; regions?: string[] }
 export type Diet = 'vegan' | 'veg' | 'egg' | 'nonveg';
@@ -127,7 +127,7 @@ function fillLunch(d: number, P: Plan, E: Env, ctx: ReturnType<typeof countCtx>,
       out.rice = choose(ri, [], [ex2], 10, r, x => rec(E, x.id, d) * .5 + .5, x => W[x.id] || 1)?.id || 'r_steamed' }
     else { const br = Object.values(L).filter(x => x.type === 'br' && lib.enabled(x.id) && !['br_pav', 'br_dosa', 'br_kayada'].includes(x.id) && !x.chk);
       const W: Record<string, number> = { br_chap: 6, br_kori: 9, br_aapam: 4, br_poori: 1 };
-      out.bread = choose(br, [x => x.id !== 'br_poori' || (has(main, 'nd') && ctx.treats < cap), x => x.id !== 'br_aapam' || has(main, 'ap'), x => x.id !== 'br_kori' || has(main, 'ck')], [ex2], 10, r, x => rec(E, x.id, d) * .5 + .5, x => W[x.id] || 1)?.id || 'br_chap' }
+      out.bread = choose(br, [x => !has(x, 'reg') || (!!x.cuisine && x.cuisine === main.cuisine) || (!!x.region && x.region === main.region), x => x.id !== 'br_poori' || (has(main, 'nd') && ctx.treats < cap), x => x.id !== 'br_aapam' || has(main, 'ap'), x => x.id !== 'br_kori' || has(main, 'ck')], [ex2], 10, r, x => rec(E, x.id, d) * .5 + .5, x => W[x.id] || 1)?.id || 'br_chap' }
   }
   if (solo || needCk || (useRice && !isS && has(main, 'sd'))) {
     const sds = Object.values(L).filter(x => x.type === 'sd' && lib.enabled(x.id));
@@ -265,7 +265,7 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
   const P0 = portions(s), ds = +s.dinnerShare, at = (d: number, k: string) => Math.max(0, P0 - (skips[(d + offset) + '.' + k] || 0)); let P = P0; const m: Record<string, { n: string; u: string; q: number; cat: string; from: Set<string> }> = {};
   const add = (i: Ingredient, k: number, from: string | null) => { if (PANTRY.includes(i.n.toLowerCase())) return; let u: string = i.u, q = i.q * k; if (u === 'tbsp') { u = 'tsp'; q *= 3 } const key = i.n.toLowerCase() + '|' + u;
     (m[key] ??= { n: i.n, u, q: 0, cat: category(i.n), from: new Set() }).q += q; if (from) m[key].from.add(from) };
-  const addDish = (id: string | null | undefined, k: number) => { const x = id ? lib.dishes[id] : null; if (!x) return; x.ing.forEach(i => add(i, k, x.name)); for (const c of x.chut || []) { const y = lib.dishes[c]; y?.ing.forEach(i => add(i, P * .5, y.name)) } };
+  const addDish = (id: string | null | undefined, k: number): void => { const x = id ? lib.dishes[id] : null; if (!x) return; if (x.parts?.length && x.parts.every(p => lib.dishes[p])) { x.parts.forEach(p => addDish(p, k)); return } x.ing.forEach(i => add(i, k, x.name)); for (const c of x.chut || []) { const y = lib.dishes[c]; y?.ing.forEach(i => add(i, P * .5, y.name)) } };
   plan.forEach((day, d) => { if (!day) return; const sh = (k: keyof Alt) => mainShare(day, k, lib, s); const alt = day.alt || {};
     P = at(d, 'bf'); addDish(day.bf, P * sh('bf')); addDish(alt.bf, P * (1 - sh('bf'))); P = at(d, 'snack'); addDish(day.snack, P * sh('snack')); addDish(alt.snack, P * (1 - sh('snack'))); const lu = day.lunch || {};
     P = at(d, 'lunch'); const lk = at(d, 'lunch') + ds * at(d, 'dinner'); for (const k of ['rice', 'bread', 'side'] as const) addDish(lu[k], lk);
@@ -333,7 +333,7 @@ export function prep(plan: Plan, lib: Library, s: Settings): PrepList {
     for (const i of x.ing) { const n = i.n.toLowerCase(); const last = n.split(' ').pop() || n; if (!(tl.includes(n) || (last.length >= 4 && new RegExp('\\b' + last.replace(/s$/, '') + 's?\\b').test(tl)))) continue;
       let u: string = i.u, q = i.q * mult(x); if (u === 'tbsp') { u = 'tsp'; q *= 3 } const k = n + '|' + u; (a.need[k] ??= { n: i.n, q: 0, u }).q += q } };
   plan.forEach((day, d) => { const ids = [day.bf, day.snack, ...(['main', 'rice', 'bread', 'side'] as const).map(k => day.lunch?.[k]), day.alt?.bf, day.alt?.lunch, day.alt?.snack].filter(Boolean) as string[];
-    for (const id of ids) { const x = L[id]; if (!x) continue; for (const p of x.prep || []) {
+    for (const id of ids.flatMap(i => L[i]?.parts?.length ? L[i].parts!.filter(p => L[p]) : [i])) { const x = L[id]; if (!x) continue; for (const p of x.prep || []) {
       if (p.k === 'S') touch(sun[p.t] ??= acc(), x, p.t);
       else { const lab = (d === 0 ? 'Sunday' : DAY_NAMES[d - 1]) + ' evening, for ' + DAY_NAMES[d]; const g = (eve[lab] ??= { d, items: {} }); touch(g.items[p.t] ??= acc(), x, p.t) } } } });
   const items = shopping(plan, lib, s), hasI = (n: string) => items.some(i => i.n.toLowerCase().includes(n)), gen: PrepGen[] = [];

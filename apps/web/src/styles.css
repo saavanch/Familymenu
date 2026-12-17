@@ -594,3 +594,11 @@ button:active{transform:scale(.97)}
 .bigq-label{margin-top:16px}
 .bigq{max-width:420px}
 @media(max-width:400px){.itemsheet .in,.addsheet .in{padding:6px 16px 16px}.stepb{width:54px}.bigq input{font-size:30px}}
+/* ---- meals with parts ---- */
+.parts>.note{margin:-4px 0 12px}
+.parttabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px}
+.parttabs button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px 12px;border-radius:16px;background:var(--soft);border:2.5px solid transparent;font-weight:700;font-size:15px;text-align:center;min-height:110px;color:var(--ink)}
+.parttabs button .art,.parttabs button svg,.parttabs button img{width:56px;height:56px}
+.parttabs button[aria-selected=true]{background:var(--t);border-color:var(--ink);box-shadow:var(--sh)}
+.partbody{border-top:1px solid var(--line);padding-top:6px}
+.partbody>.btn{margin-top:10px}

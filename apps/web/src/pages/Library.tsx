@@ -102,10 +102,10 @@ export function RecipeSheet({ id }: { id: string }) {
   return <div style={col(x.type)}><div className="sh-top"><Art svg={dishPic(x as any, 'float hero', 'lg')} /><CloseBtn />{canEdit && <button className="sh-edit" onClick={() => open(<EditDish id={id} />)} aria-label={'Edit ' + x.name}><Icon n="edit" />{x.custom ? 'Edit' : 'Customise'}</button>}<span className="ty">{TYPE[x.type]}{goes ? ' · ' + goes : ''}{x.custom ? ' · family recipe' : ''}</span><h2>{x.name}</h2>
     <div className="tags">{x.cuisine && <span>{x.cuisine}</span>}{x.tags.filter(t => TAGN[t] && !(x.cuisine && TAGN[t] === x.cuisine)).map(t => <span key={t}>{TAGN[t]}</span>)}{mine && !on && <span>Doesn't fit your food rules</span>}{mine && <span>In My recipes</span>}{x.submission && x.submission !== 'none' && <span>{({ pending: 'Waiting for approval', approved: 'In the shared library', rejected: 'Not accepted' } as any)[x.submission]}</span>}</div></div>
     <div className="in">{x.chk && <div className="warnbox">Check ingredients: these quantities and figures are placeholders until your family edits this recipe.</div>}
-      <Facts x={x} /><Amount x={x} /><FavRow dishId={id} /><Ingredients ing={x.ing} home={home} />
+      <Facts x={x} /><Amount x={x} /><FavRow dishId={id} />
+      {x.parts?.length && x.parts.every(p => fd.lib.dishes[p]) ? <MealParts parts={x.parts} /> : <><Ingredients ing={x.ing} home={home} />
       {!!x.chut.length && <div className="sec"><h3>Served with</h3><div className="names">{x.chut.map(c => fd.lib.dishes[c] && <button key={c} className="dn sm" style={col('c')} onClick={e => open(<RecipeSheet id={c} />, e.currentTarget)}>{fd.lib.dishes[c].name}</button>)}</div></div>}
-      <div className="sec"><h3>Method</h3>{x.steps.length ? <ol className="steps">{x.steps.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol> : <p className="note" style={{ margin: 0 }}>No method yet. Edit the recipe to add how your family makes it.</p>}</div>
-      {!!x.prep.length && <div className="sec"><h3>Prep ahead</h3><div className="prepn">{x.prep.map((p, i) => <div key={i}><b>{p.k === 'S' ? 'Sunday' : 'Evening before'}</b> · {p.t}</div>)}</div></div>}
+      <Method x={x} /></>}
       {!mine && <p className="note">Add this to My recipes to plan it, swap it in or change it for your family.{!admin && ' Ask a family admin to add it.'}</p>}
       <div className="sh-acts">{!mine && admin && <button className="btn p" onClick={() => setMine(true)}><Icon n="plus" />Add to My recipes</button>}
         {mine && admin && <button className="btn danger" onClick={() => { if (!sure) return setSure(true); setMine(false) }}><Icon n="trash" />{sure ? 'Tap again to remove' : 'Remove from My recipes'}</button>}
@@ -201,4 +201,23 @@ function ProduceForm({ kind }: { kind: 'fruits' | 'drinks' }) {
       : <><div className="f"><label htmlFor="pi">Ingredients per adult portion</label><textarea id="pi" value={f.ing} onChange={set('ing')} placeholder={'lemon 0.5pc\nhoney 1tsp'} /></div>
         <div className="two"><div className="f"><label htmlFor="pk">Children can have it</label><select id="pk" value={f.kid} onChange={set('kid')}><option value="1">Yes</option><option value="0">No, adults only</option></select></div><div className="f"><label htmlFor="pg">Fills a gap</label><select id="pg" value={f.gap} onChange={set('gap')}><option value="">None</option><option value="fibre">Fibre</option><option value="protein">Protein</option></select></div></div></>}
     <div style={{ display: 'flex', gap: 10 }}><button className="btn p"><Icon n="check" />Add</button><button type="button" className="btn g" onClick={close}>Cancel</button></div></form>;
+}
+
+/** Method and prep-ahead for one dish. */
+function Method({ x }: { x: Dish }) {
+  return <><div className="sec"><h3>Method</h3>{x.steps.length ? <ol className="steps">{x.steps.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol> : <p className="note" style={{ margin: 0 }}>The method is being written. Check back in a few minutes.</p>}</div>
+    {!!x.prep.length && <div className="sec"><h3>Prep ahead</h3><div className="prepn">{x.prep.map((p, i) => <div key={i}><b>{p.k === 'S' ? 'Sunday' : 'Evening before'}</b> · {p.t}</div>)}</div></div>}</>;
+}
+/** A meal made of separate preparations (kappa + meen curry): one tab per part, each with its own ingredients and method. */
+function MealParts({ parts }: { parts: string[] }) {
+  const { fd } = useApp(); const { open } = useSheet(); const [t, setT] = useState(0); const x = fd.lib.dishes[parts[t]];
+  const home = portions(fd.settings) * (['l', 'w', 'r', 'br', 'sd'].includes(x.type) ? 1 + fd.settings.dinnerShare : 1);
+  return <div className="sec parts"><h3>This meal has {parts.length} parts</h3>
+    <p className="note">Each part is cooked separately and is also its own recipe, so you can pair it with other dishes in your plan.</p>
+    <div className="parttabs" role="tablist" aria-label="Parts of this meal">{parts.map((p, i) => <button key={p} role="tab" aria-selected={t === i} onClick={() => setT(i)} style={col(fd.lib.dishes[p].type)}>
+      <Art svg={dishPic(fd.lib.dishes[p] as any)} /><span>{fd.lib.dishes[p].name}</span></button>)}</div>
+    <div className="partbody" role="tabpanel">
+      <Ingredients ing={x.ing} home={home} /><Method x={x} />
+      <button className="btn" onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>Open {x.name} as its own recipe<Icon n="right" /></button>
+    </div></div>;
 }
