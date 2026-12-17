@@ -90,3 +90,8 @@ describe('one-tap fixes', () => {
         expect(np.filter((_, i) => i !== d)).toEqual(P.filter((_, i) => i !== d)) } }) }
     expect(seen).toBeGreaterThan(0) });
 });
+
+describe('shopping merges units', () => {
+  it('no ingredient appears twice in grams and pieces when it can be converted', () => { for (const r of SEEDS.slice(0, 10)) { const items = shopping(generate(input(), r), lib, S); const names = items.filter(i => pieceG(i.n)).map(i => i.n.toLowerCase());
+    expect(new Set(names).size).toBe(names.length) } });
+});

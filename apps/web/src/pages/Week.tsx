@@ -104,7 +104,7 @@ function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number
   return <div className="fixes open" role="region" aria-label="Swaps for this day">
     {fl.length ? <><h4>Tap a dish to swap it in</h4><p className="note">Each one is from My recipes and brings this day closer to its target. Swap as many as you like, then tap Done.</p></>
       : <div className="fixok"><Icon n="check" /><b>This day is on target now.</b></div>}
-    {saved && fl.length > 0 && <p className="note">This week is saved, so it can't be changed.</p>}
+    {saved && fl.length > 0 && <p className="note">This week is saved. Tap Edit again at the top of the week to make changes.</p>}
     {fl.length > 0 && !fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
     <div className="fixgrid">{fixes.map(f => { const nm = nameOf(f.id, fd);
       return <button key={f.slot + f.id} className="fixcard" disabled={saved} style={col(typeOf(f.id, fd))} onClick={() => onPick(d, f.slot, f.id, nm)} aria-label={`Swap ${nameOf(f.from || '', fd)} for ${nm}`}>

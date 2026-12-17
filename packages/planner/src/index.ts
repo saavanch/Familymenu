@@ -273,6 +273,9 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
     P = at(d, 'fruit'); const f = lib.fruits.find(o => o.id === day.fruit); if (f) add({ n: f.name, q: f.q, u: f.u }, P, null);
     P = at(d, 'drink'); const dr = lib.drinks.find(o => o.id === day.drink); if (dr) dr.ing.forEach(i => add(i, (dr.kid ? P : Math.max(0, P - childWeight(s))) * sh('drink'), dr.name));
     const da = lib.drinks.find(o => o.id === alt.drink); if (da) da.ing.forEach(i => add(i, P * (1 - sh('drink')), da.name)) });
+  // one row per ingredient: the same thing counted in pieces by one recipe and weighed by another is merged into grams
+  for (const [key, x] of Object.entries(m)) { if (x.u !== 'pc') continue; const g = pieceG(x.n); const gk = x.n.toLowerCase() + '|g'; if (!g || !m[gk]) continue;
+    m[gk].q += x.q * g; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   return Object.entries(m).filter(([, x]) => x.q > 0).map(([key, x]) => ({ key, n: x.n, u: x.u, q: x.q, cat: x.cat, from: [...x.from] }));
 }
 /** Ingredients one day of the plan uses (for taking stock out of the pantry when it is cooked). */
@@ -301,7 +304,7 @@ const PIECE: [RegExp, number][] = [[/^(ripe )?bananas?$|^nendran banana$/, 120],
   [/^pineapples?$/, 1200], [/^coconuts?$/, 400], [/^tender coconuts?$/, 1200], [/^avocados?$/, 200], [/^amlas?$/, 30], [/^lemons?$/, 60], [/^limes?$/, 50], [/^onions?$/, 150], [/^(small onions?|shallots?)$/, 15], [/^spring onions?$/, 20],
   [/^tomato(e?s)?$/, 100], [/^potato(e?s)?$/, 150], [/^sweet potato(e?s)?$/, 200], [/^carrots?$/, 80], [/^beetroots?$/, 150], [/^capsicums?$/, 150], [/^cucumbers?$/, 200], [/^brinjals?$|^eggplants?$/, 120], [/^drumsticks?$/, 60],
   [/^green chill(i|ies)$/, 5], [/^eggs?$/, 50], [/^cauliflowers?$/, 600], [/^cabbages?$/, 800], [/^bottle gourds?$/, 800], [/^sweet corn$|^corn cobs?$/, 250], [/^dates$/, 8], [/^figs?$|^fig \(anjeer\)$/, 40], [/^apricots?$/, 35],
-  [/^strawberr(y|ies)$/, 12], [/^cherr(y|ies)$/, 8], [/^star fruits?$/, 90], [/^dragon fruits?$/, 350], [/^custard apples?/, 250], [/^pav$|^burger buns?$/, 50], [/^sliced bread$|^bread$/, 25], [/^chow chow$/, 300], [/^ivy gourds?$/, 15]];
+  [/^strawberr(y|ies)$/, 12], [/^cherr(y|ies)$/, 8], [/^star fruits?$/, 90], [/^dragon fruits?$/, 350], [/^custard apples?/, 250], [/^pav$|^burger buns?$/, 50], [/^sliced bread$|^bread$/, 25], [/^chow chow$/, 300], [/^ivy gourds?$/, 15], [/^curry leaves$/, 0.3], [/^dry red chill(i|ies)$/, 1], [/^cardamoms?$|^green cardamom$/, 0.2], [/^cloves?$/, 0.1], [/^bay leaf$|^bay leaves$/, 0.2]];
 export function pieceG(name: string): number | null { const n = name.toLowerCase().trim(); for (const [re, g] of PIECE) if (re.test(n)) return g; return null }
 /** An amount in the unit the family prefers for this item, when it can be converted. */
 export function inUnit(name: string, q: number, u: string, want?: string): { q: number; u: string } {
