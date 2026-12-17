@@ -451,3 +451,4 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .altfor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:.82rem;color:var(--muted,#6b6b6b)}
 .altfor em{font-style:normal;opacity:.8}
 .dietrow .toggles button{padding:6px 10px}
+.swipe-bg.del{justify-content:flex-end;padding:0 18px 0 0;background:color-mix(in srgb,#d64545 calc(35% + var(--p,0) * 65%),#f6d4d4)}

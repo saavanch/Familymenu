@@ -92,6 +92,7 @@ export function useFamily(fid: string | null) {
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'week_ticks', filter: `family_id=eq.${fid}` }, (p: any) => {
       const r = p.new?.week_start ? p.new : p.old; if (r?.week_start) qc.invalidateQueries({ queryKey: ['ticks', fid, r.week_start] });
     });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'shop_removed', filter: `family_id=eq.${fid}` }, () => qc.invalidateQueries({ queryKey: ['shop_removed', fid] }));
     ch.subscribe();
     return () => { supabase.removeChannel(ch) };
   }, [fid, qc]);
