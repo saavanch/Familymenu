@@ -17,7 +17,7 @@ flush();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 * 14, buster: 'v1',
+    <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 * 14, buster: 'v2',
       dehydrateOptions: { shouldDehydrateQuery: q => q.queryKey[0] === 'family' || q.queryKey[0] === 'memberships' } }}>
       <ToastProvider><SheetProvider><App /></SheetProvider></ToastProvider>
     </PersistQueryClientProvider>

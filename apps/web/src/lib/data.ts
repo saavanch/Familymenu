@@ -15,6 +15,17 @@ export interface FamilyData {
   fruitRows: Fruit[]; drinkRows: Drink[]; weeks: Record<string, WeekRow>; flags: Record<string, any>;
   pantry: PantryRow[]; favs: { diner_id: string; dish_id: string }[]; skips: SkipRow[]; cooked: Set<string>; superAdmin: boolean;
 }
+/** What is fetched and cached on the device: plain JSON only (no functions or Sets), so it survives being saved for offline use. */
+export type FamilyRaw = Omit<FamilyData, 'lib' | 'cooked' | 'settings'> & { lib: Omit<Library, 'enabled'>; off: string[]; cooked: string[] };
+const hydrated = new WeakMap<object, FamilyData>();
+/** Rebuild the runtime view (rotation check, cooked days, planner settings) from the cached JSON. */
+export function hydrate(raw: FamilyRaw): FamilyData {
+  const hit = hydrated.get(raw); if (hit) return hit;
+  const off = new Set(Array.isArray(raw.off) ? raw.off : []);
+  const lib: Library = { ...raw.lib, enabled: (id: string) => !off.has(id) && !off.has(raw.dishRows[id]?.rowId) };
+  const fd: FamilyData = { ...raw, lib, cooked: new Set(Array.isArray(raw.cooked) ? raw.cooked : []), settings: toSettings(raw.settingsRow, raw.diners), pantry: raw.pantry || [], favs: raw.favs || [], skips: raw.skips || [], superAdmin: !!raw.superAdmin };
+  hydrated.set(raw, fd); return fd;
+}
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, gcTime: 1000 * 60 * 60 * 24 * 7, retry: 1, networkMode: 'offlineFirst' } } });
 
@@ -29,7 +40,7 @@ export function toSettings(s: any, diners: DinerRow[]): Settings {
 
 async function must<T>(p: PromiseLike<{ data: T | null; error: any }>): Promise<T> { const { data, error } = await p; if (error) throw error; return data as T }
 
-export async function loadFamily(fid: string): Promise<FamilyData> {
+export async function loadFamily(fid: string): Promise<FamilyRaw> {
   const [settingsRow, diners, dishes, state, fruits, drinks, weeks, flagRows] = await Promise.all([
     must(supabase.from('family_settings').select('*').eq('family_id', fid).maybeSingle()),
     must(supabase.from('diners').select('*').eq('family_id', fid).order('sort')),
@@ -56,18 +67,18 @@ export async function loadFamily(fid: string): Promise<FamilyData> {
   const stP: Record<string, string> = {}; for (const r of stRows) for (const x of (r.data ?? []) as any[]) if (x.photo_url) stP[x.id] = x.photo_url;
   const fr: Fruit[] = (fruits as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, q: +r.quantity, u: r.unit, enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id] }));
   const dr: Drink[] = (drinks as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, kid: r.kid_ok, gap: r.gap, ing: r.ingredients || [], enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id] }));
-  const enabledSet = new Set([...fr.filter(f => !f.enabled), ...dr.filter(d => !d.enabled)].map(x => x.id));
-  const lib: Library = { dishes: dishMap, fruits: fr, drinks: dr, enabled: (id: string) => !off.has(id) && !off.has(dishRows[id]?.rowId) && !enabledSet.has(id) };
+  const offIds = [...off, ...[...fr.filter(f => !f.enabled), ...dr.filter(d => !d.enabled)].map(x => x.id)];
+  const lib = { dishes: dishMap, fruits: fr, drinks: dr };
   const flags: Record<string, any> = {}; for (const f of flagRows as any[]) if (f.scope === 'platform' && !(f.key in flags)) flags[f.key] = f.value; for (const f of flagRows as any[]) if (f.scope === 'family' && f.family_id === fid) flags[f.key] = f.value;
   const dinerRows = diners as DinerRow[];
-  return { settingsRow, settings: toSettings(settingsRow, dinerRows), diners: dinerRows, lib, dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
-    pantry: (pantry as any[]).map(r => ({ ...r, qty: +r.qty, low_at: +r.low_at })), favs: favs as any[], skips: skips as SkipRow[], cooked: new Set((cooked as any[]).map(r => r.day)), superAdmin: sa.data === true };
+  return { settingsRow, diners: dinerRows, lib, off: offIds, dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
+    pantry: (pantry as any[]).map(r => ({ ...r, qty: +r.qty, low_at: +r.low_at })), favs: favs as any[], skips: skips as SkipRow[], cooked: (cooked as any[]).map(r => r.day), superAdmin: sa.data === true };
 }
 
 /** Family data with live updates from other devices. */
 export function useFamily(fid: string | null) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['family', fid], queryFn: () => loadFamily(fid!), enabled: !!fid });
+  const q = useQuery({ queryKey: ['family', fid], queryFn: () => loadFamily(fid!), enabled: !!fid, select: hydrate });
   useEffect(() => {
     if (!fid) return;
     const ch = supabase.channel('fam:' + fid);
@@ -152,7 +163,7 @@ export function setTick(fid: string, ws: string, t: 'have' | 'done', key: string
 }
 /** Save a week with the version guard; on conflict the caller reloads. */
 export async function writeWeek(fid: string, w: { week_start: string; status: string; plan: Plan; locks: string[]; regen_count: number; swap_count: number; version: number }) {
-  queryClient.setQueryData(['family', fid], (old: FamilyData | undefined) => old && { ...old, weeks: { ...old.weeks, [w.week_start]: { ...(old.weeks[w.week_start] || {}), ...w, family_id: fid, version: w.version + 1 } as WeekRow } });
+  queryClient.setQueryData(['family', fid], (old: FamilyRaw | undefined) => old && { ...old, weeks: { ...old.weeks, [w.week_start]: { ...(old.weeks[w.week_start] || {}), ...w, family_id: fid, version: w.version + 1 } as WeekRow } });
   try { await send({ kind: 'week', fid, ws: w.week_start, status: w.status, plan: w.plan, locks: w.locks, regen: w.regen_count, swaps: w.swap_count, expected: w.version }) }
   finally { if (navigator.onLine) queryClient.invalidateQueries({ queryKey: ['family', fid] }) }
 }
