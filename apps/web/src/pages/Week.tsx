@@ -58,7 +58,7 @@ export function WeekView() {
 
 function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void; onPick: (d: number, s: Slot, id: string, name: string) => void }) {
   const { fd, ws } = useApp(); const { open } = useSheet(); const S = fd.settings, L = fd.lib.dishes, T = S.targets;
-  const t = totals(day, fd.lib, S); const fl = flags(t, S); const lk = (k: Slot) => locks.includes(d + '.' + k);
+  const t = totals(day, fd.lib, S); const fl = flags(t, S); const [fixOpen, setFixOpen] = useState(false); const lk = (k: Slot) => locks.includes(d + '.' + k);
   const kind = d === 5 ? 'Weekend lunch' : riceDay(d, S) ? 'Rice day' : 'Roti day';
   const dn = (id?: string | null, sm?: boolean) => id ? <button key={id} className={'dn' + (sm ? ' sm' : '')} style={col(typeOf(id, fd))} onClick={e => open(<RecipeSheet id={id} />, e.currentTarget)}>{nameOf(id, fd)}</button> : null;
   const dr = fd.lib.drinks.find(o => o.id === day.drink); const kid = S.diners.find(x => +x.age < 12);
@@ -90,24 +90,27 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { 
     <div className="daytools"><EatingChip day={addDays(ws, d)} onOpen={e => open(<SkipSheet day={addDays(ws, d)} />, e.currentTarget)} />{saved && dayNum(addDays(ws, d)) <= dayNum(ymdToday()) + 1 && <CookedButton d={d} plan={plan} ws={ws} />}</div>
     <div className="bars">{bars.map(([n, v, tg, lo]) => { const max = tg * 1.5; return <div key={n} className={'bar' + (lo ? ' lo' : '')} style={{ ['--k' as any]: 'var(--pri)' }}><span>{n}</span><div className="tr"><div className="fl" style={{ width: Math.min(100, v / max * 100) + '%' }} /><div className="tg" style={{ left: tg / max * 100 + '%' }} /></div><em>{Math.round(v)} / {tg} g</em></div> })}</div>
     {!!fl.length && <div className="flags">{fl.map(f => <span key={f} className="flag">{f}</span>)}</div>}
-    {!!fl.length && <Fixes d={d} day={day} plan={plan} locks={locks} saved={saved} fl={fl} onPick={onPick} />}
+    {(!!fl.length || fixOpen) && <Fixes d={d} day={day} plan={plan} locks={locks} saved={saved} fl={fl} onPick={onPick} show={fixOpen} setShow={setFixOpen} />}
   </article>;
 }
 
-/** Off-target day: swaps from My recipes that fix it, one tap each. */
-function Fixes({ d, plan, locks, saved, fl, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; fl: string[]; onPick: (d: number, s: Slot, id: string, name: string) => void }) {
-  const { fd, ws } = useApp(); const [show, setShow] = useState(false);
-  const fixes = useMemo(() => show ? suggestFixes(planInput(fd, ws), plan, d, 4).filter(f => !locks.includes(d + '.' + f.slot)) : [], [show, fd, plan, d, locks]);
+/** Off-target day: swaps from My recipes that fix it. Tap a card to put it in the menu; Done closes the list. */
+function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; fl: string[]; onPick: (d: number, s: Slot, id: string, name: string) => void; show: boolean; setShow: (v: boolean) => void }) {
+  const { fd, ws } = useApp();
+  const fixes = useMemo(() => show && fl.length ? suggestFixes(planInput(fd, ws), plan, d, 8).filter(f => !locks.includes(d + '.' + f.slot)) : [], [show, fd, plan, d, locks, fl.length]);
   const what = fl.includes('Carb-heavy') ? 'cut carbs' : fl.includes('Low protein') ? 'add protein' : 'add fibre';
-  const fmtD = (v: number, n: string) => Math.abs(v) < 2 ? '' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v))} g ${n}`;
-  return <div className="fixes">
-    {!show ? <button className="btn fixbtn" onClick={() => setShow(true)}><Icon n="sparkle" />Show swaps to {what}</button>
-      : <><h4>Swaps to {what}</h4>
-        {saved && <p className="note">This week is saved. Unlock it to make changes.</p>}
-        {!fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
-        <ul>{fixes.map(f => { const nm = nameOf(f.id, fd); const delta = [fmtD(f.dc, 'carbs'), fmtD(f.dp, 'protein'), fmtD(f.df, 'fibre')].filter(Boolean).join(', ');
-          return <li key={f.slot + f.id}><div><small>{SLOTN[f.slot]}</small><span><s>{nameOf(f.from || '', fd)}</s> → <b>{nm}</b></span>{delta && <em>{delta}</em>}</div>
-            {!saved && <button className="btn p" onClick={() => onPick(d, f.slot, f.id, nm)}>Use this</button>}</li> })}</ul>
-        <button className="lnk" onClick={() => setShow(false)}>Hide</button></>}
+  const fmtD = (v: number, n: string) => Math.abs(v) < 2 ? null : <span className={'dl ' + ((n === 'carbs' ? v < 0 : v > 0) ? 'good' : 'bad')}>{v > 0 ? '+' : '−'}{Math.round(Math.abs(v))} g {n}</span>;
+  if (!show) return <div className="fixes"><button className="btn fixbtn" onClick={() => setShow(true)}><Icon n="sparkle" />See swaps to {what}</button></div>;
+  return <div className="fixes open" role="region" aria-label="Swaps for this day">
+    {fl.length ? <><h4>Tap a dish to swap it in</h4><p className="note">Each one is from My recipes and brings this day closer to its target. Swap as many as you like, then tap Done.</p></>
+      : <div className="fixok"><Icon n="check" /><b>This day is on target now.</b></div>}
+    {saved && fl.length > 0 && <p className="note">This week is saved, so it can't be changed.</p>}
+    {fl.length > 0 && !fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
+    <div className="fixgrid">{fixes.map(f => { const nm = nameOf(f.id, fd);
+      return <button key={f.slot + f.id} className="fixcard" disabled={saved} style={col(typeOf(f.id, fd))} onClick={() => onPick(d, f.slot, f.id, nm)} aria-label={`Swap ${nameOf(f.from || '', fd)} for ${nm}`}>
+        <span className="fa"><Art svg={artFor(f.id, fd)} /></span>
+        <span className="fx"><small>{SLOTN[f.slot]} · instead of {nameOf(f.from || '', fd)}</small><b>{nm}</b><span className="dls">{fmtD(f.dc, 'carbs')}{fmtD(f.dp, 'protein')}{fmtD(f.df, 'fibre')}</span></span>
+        <span className="fgo"><Icon n="swap" /></span></button> })}</div>
+    <button className="btn p fixdone" onClick={() => setShow(false)}><Icon n="check" />Done</button>
   </div>;
 }
