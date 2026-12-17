@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { addDays, applyPantry, CATEGORIES, inUnit, pieceG, portions, qty, shopping, type ShopItem } from '@family-menu/planner';
 import { useApp } from '../App';
 import { useWeek, weekSkips } from '../lib/data';
-import { Art, Icon, useToast } from '../lib/ui';
+import { Art, CloseBtn, Icon, useSheet, useToast } from '../lib/ui';
 import { WeekNav, fmt } from './Week';
 import { addStock, prefUnit, savePref, takeStock, UnitSwitch } from './Pantry';
 import { ingPic } from '../lib/pic';
@@ -15,7 +15,7 @@ const HINT = 'familymenu.swipehint';
 /** Shopping list. Swipe right (or tick several and press Move) when bought: it goes into the pantry.
     Swipe left when it isn't needed: it leaves this week's list for the whole family (Undo, or bring it back from Removed). */
 export function ShopView() {
-  const { fd, ws, fid, uid } = useApp(); const w = useWeek(fd, ws)!; const toast = useToast(); const qc = useQueryClient();
+  const { fd, ws, fid, uid } = useApp(); const { open } = useSheet(); const w = useWeek(fd, ws)!; const toast = useToast(); const qc = useQueryClient();
   const [sel, setSel] = useState<Set<string>>(new Set()); const [gone, setGone] = useState<Set<string>>(new Set()); const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState(() => { try { return !localStorage.getItem(HINT) } catch { return true } });
   const rq = useQuery({ queryKey: ['shop_removed', fid, ws], queryFn: async () => { const { data, error } = await supabase.from('shop_removed').select('item_key').eq('family_id', fid).eq('week_start', ws); if (error) throw error; return (data || []).map(r => r.item_key as string) } });
@@ -68,12 +68,12 @@ export function ShopView() {
     <div className="ph"><div><h1>Shopping list</h1><p>{fmt(ws, { day: 'numeric', month: 'short' })} to {fmt(addDays(ws, 5), { day: 'numeric', month: 'short' })} · for {+portions(fd.settings).toFixed(2)} adult portions · only what is not already in your pantry</p></div>
       <div className="acts"><button className="btn" onClick={copy}><Icon n="copy" />Copy list</button></div></div>
     {hint && !!items.length && <div className="swipehint"><span className="sh-demo"><span className="sh-chip">Onion</span><Icon n="right" /><Icon n="box" /></span>
-      <span><b>Bought something?</b> Swipe right to put it in the pantry. Don't need it? Swipe left to remove it. Or tick a few and use the buttons below.</span>
+      <span><b>Bought something?</b> Tap an item to change it. Swipe right when bought, left if not needed. Or tick a few and use the buttons below.</span>
       <button className="ib" aria-label="Got it" onClick={() => { setHint(false); try { localStorage.setItem(HINT, '1') } catch { /* ignore */ } }}><Icon n="x" /></button></div>}
     <div className="cols">
       {CATEGORIES.map(([k, l], gi) => { const g = items.filter(i => i.cat === k).sort((a, b) => a.n.localeCompare(b.n)); if (!g.length) return null;
         return <section key={k} className="grp" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>
-          {g.map(i => <SwipeRow key={i.key} i={i} fd={fd} stock={stockOf[i.key]} selected={sel.has(i.key)} onToggle={() => toggle(i.key)} onSwipe={() => move([i])} onDelete={() => remove([i])} shown={show(i)} unit={inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)).u} onAmount={q => setAmount(i, q)} onUnit={u => setUnit(i, u)} />)}</section> })}
+          {g.map(i => <SwipeRow key={i.key} i={i} fd={fd} selected={sel.has(i.key)} onToggle={() => toggle(i.key)} onSwipe={() => move([i])} onDelete={() => remove([i])} shown={show(i)} onOpen={el => open(<ItemSheet i={i} fd={fd} stock={stockOf[i.key]} unit={inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)).u} onAmount={q => setAmount(i, q)} onUnit={u => setUnit(i, u)} onMove={() => move([i])} onRemove={() => remove([i])} />, el)} />)}</section> })}
       {!items.length && <div className="empty">Everything for this week is in your pantry.</div>}
       {!!stocked.length && <section className="grp" style={{ ['--k' as any]: 'var(--pri)' }}><h2><span className="dot" />In the pantry<span className="n">{stocked.length}</span></h2>
         {stocked.map(i => <div key={i.key} className="row done"><Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}<small>Enough at home</small></span><span className="q">{show(i)}</span></div>)}</section>}
@@ -88,32 +88,53 @@ export function ShopView() {
   </>;
 }
 
-function SwipeRow({ i, fd, stock, selected, onToggle, onSwipe, onDelete, shown, unit, onAmount, onUnit }: { i: ShopItem & { edited?: boolean }; fd: any; stock: number; selected: boolean; onToggle: () => void; onSwipe: () => void; onDelete: () => void;
-  shown: string; unit: string; onAmount: (q: number | null) => void; onUnit: (u: 'g' | 'pc') => void }) {
-  const [edit, setEdit] = useState(false); const g = pieceG(i.n);
-  const toBase = (v: number) => unit === i.u || !g ? v : unit === 'pc' ? v * g : v / g;          // typed in the shown unit, saved in the list's unit
-  const cur = unit === i.u || !g ? i.q : unit === 'pc' ? i.q / g : i.q * g;
+function SwipeRow({ i, fd, selected, onToggle, onSwipe, onDelete, onOpen, shown }: { i: ShopItem & { edited?: boolean }; fd: any; selected: boolean; onToggle: () => void; onSwipe: () => void; onDelete: () => void; onOpen: (el: Element) => void; shown: string }) {
   const ref = useRef<HTMLDivElement>(null); const st = useRef<{ x: number; y: number; dx: number; on: boolean; lock: '' | 'x' | 'y' } | null>(null); const [dx, setDx] = useState(0); const [out, setOut] = useState(false);
   const W = () => ref.current?.offsetWidth || 300;
-  const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('button')) return; st.current = { x: e.clientX, y: e.clientY, dx: 0, on: true, lock: '' } };
+  const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('.cb')) return; st.current = { x: e.clientX, y: e.clientY, dx: 0, on: true, lock: '' } };
   const moveP = (e: React.PointerEvent) => { const s = st.current; if (!s?.on) return; const mx = e.clientX - s.x, my = e.clientY - s.y;
     if (!s.lock) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; s.lock = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; if (s.lock === 'x') ref.current?.setPointerCapture(e.pointerId) }
     if (s.lock !== 'x') return; s.dx = mx; setDx(s.dx) };
-  const up = () => { const s = st.current; st.current = null; if (!s || s.lock !== 'x') return;
+  const up = (e: React.PointerEvent) => { const s = st.current; st.current = null; if (!s) return;
+    if (s.lock !== 'x') { if (!s.lock && !(e.target as HTMLElement).closest('.cb')) onOpen(ref.current!); return }   // a plain tap opens the item
     if (s.dx > W() * .35) { setOut(true); setDx(W()); setTimeout(onSwipe, 220) } else if (s.dx < -W() * .35) { setOut(true); setDx(-W()); setTimeout(onDelete, 220) } else setDx(0) };
   const p = Math.min(1, Math.abs(dx) / (W() * .35)); const left = dx < 0;
   return <div className={'swipe' + (out ? ' out' : '') + (left ? ' left' : '')} style={{ ['--p' as any]: p }}>
     {left ? <div className="swipe-bg del" aria-hidden="true"><span>{p >= 1 ? 'Release to remove' : 'Remove from list'}</span><Icon n="trash" /></div>
       : <div className="swipe-bg" aria-hidden="true"><Icon n="box" /><span>{p >= 1 ? 'Release to move to pantry' : 'Move to pantry'}</span></div>}
-    <div ref={ref} className={'row' + (selected ? ' sel' : '')} style={{ transform: `translateX(${dx}px)`, transition: st.current?.on ? 'none' : undefined, touchAction: 'pan-y' }}
-      onPointerDown={down} onPointerMove={moveP} onPointerUp={up} onPointerCancel={up}>
-      <button className="cb" onClick={onToggle} aria-label={(selected ? 'Unselect ' : 'Select ') + i.n} aria-pressed={selected}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
-      <Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}{!!i.from.length && <small>{i.from.slice(0, 3).join(', ')}{i.from.length > 3 ? ' and more' : ''}</small>}</span>
-      {edit ? <span className="q qedit"><label className="pq"><input autoFocus aria-label={'Amount of ' + i.n + ' to buy'} type="number" min="0" step="any" inputMode="decimal" defaultValue={unit === 'pc' ? Math.ceil(cur) : Math.round(cur)}
-          onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEdit(false) }}
-          onBlur={e => { const v = +e.target.value; setEdit(false); if (e.target.value !== '' && v >= 0) onAmount(toBase(v)) }} /><UnitSwitch name={i.n} unit={unit} onPick={onUnit} /></label>
-          {i.edited && <button type="button" className="lnk" onMouseDown={e => e.preventDefault()} onClick={() => { setEdit(false); onAmount(null) }}>Use the plan's amount</button>}</span>
-        : <button type="button" className="q qbtn" onClick={() => setEdit(true)} aria-label={'Change amount of ' + i.n + ', now ' + shown}>{shown}{i.edited ? <small>changed</small> : stock > 0 ? <small>{qty(stock, i.u)} in pantry</small> : <small className="tap">tap to change</small>}</button>}
-      <button className="ib mv" aria-label={'Move ' + i.n + ' to pantry'} onClick={() => { setOut(true); setDx(W()); setTimeout(onSwipe, 220) }}><Icon n="box" /></button>
+    <div ref={ref} className={'row srow' + (selected ? ' sel' : '')} style={{ transform: `translateX(${dx}px)`, transition: st.current?.on ? 'none' : undefined, touchAction: 'pan-y' }}
+      onPointerDown={down} onPointerMove={moveP} onPointerUp={up} onPointerCancel={() => { st.current = null; setDx(0) }}
+      role="button" tabIndex={0} aria-label={`${cap(i.n)}, ${shown}. Open to change`} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(ref.current!) } }}>
+      <button className="cb" onClick={e => { e.stopPropagation(); onToggle() }} aria-label={(selected ? 'Unselect ' : 'Select ') + i.n} aria-pressed={selected}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
+      <Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}</span>
+      <span className="q">{shown}{i.edited && <i className="edot" title="Changed by you" />}</span>
+    </div></div>;
+}
+
+/** Everything about one item in a big, clear panel: amount, unit, where it is used, and what to do with it. */
+function ItemSheet({ i, fd, stock, unit, onAmount, onUnit, onMove, onRemove }: { i: ShopItem & { edited?: boolean }; fd: any; stock: number; unit: string;
+  onAmount: (q: number | null) => void; onUnit: (u: 'g' | 'pc') => void; onMove: () => void; onRemove: () => void }) {
+  const { close } = useSheet(); const g = pieceG(i.n); const [u, setU] = useState(unit);
+  const conv = (q: number, from: string, to: string) => from === to || !g ? q : to === 'pc' ? q / g : q * g;
+  const round = (v: number, un: string) => un === 'pc' ? Math.max(0, Math.ceil(v - 1e-9)) : un === 'g' || un === 'ml' ? Math.round(v / 5) * 5 : Math.round(v * 4) / 4;
+  const [v, setV] = useState(() => String(round(conv(i.q, i.u, unit), unit)));
+  const step = u === 'pc' ? 1 : u === 'g' || u === 'ml' ? (+v >= 1000 ? 100 : 50) : 1;
+  const lab = u === 'pc' ? 'pieces' : u === 'g' ? 'grams' : u === 'ml' ? 'ml' : u;
+  const pick = (nu: 'g' | 'pc') => { if (nu === u) return; setV(String(round(conv(+v || 0, u, nu), nu))); setU(nu); onUnit(nu) };
+  const save = () => { const n = +v; if (!(n >= 0)) return; onAmount(conv(n, u, i.u)); close() };
+  return <div className="itemsheet"><div className="sh-top plain"><CloseBtn /><Art svg={ingPic(i.n, fd)} /><h2>{cap(i.n)}</h2></div>
+    <div className="in">
+      <label className="bigq-label" htmlFor="bigq">How much to buy</label>
+      <div className="bigq"><button type="button" className="stepb" aria-label="Less" onClick={() => setV(String(Math.max(0, round((+v || 0) - step, u))))}>−</button>
+        <input id="bigq" type="number" inputMode="decimal" min="0" step="any" value={v} onChange={e => setV(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
+        <button type="button" className="stepb" aria-label="More" onClick={() => setV(String(round((+v || 0) + step, u)))}>+</button></div>
+      <div className="bigunit">{g && (u === 'g' || u === 'pc') ? <div className="seg big" role="group" aria-label="Unit">{(['pc', 'g'] as const).map(k => <button key={k} aria-pressed={u === k} onClick={() => pick(k)}>{k === 'pc' ? 'Pieces' : 'Grams'}</button>)}</div> : <span className="unitname">{lab}</span>}
+        {g && <small>One piece is about {g} g</small>}</div>
+      <div className="sh-acts col"><button className="btn p big" onClick={save}>Save amount</button>
+        {i.edited && <button className="btn" onClick={() => { onAmount(null); close() }}>Use the plan's amount</button>}</div>
+      {(stock > 0 || !!i.from.length) && <div className="iteminfo">{stock > 0 && <p><b>In your pantry:</b> {qty(stock, i.u)} (already taken off this list)</p>}
+        {!!i.from.length && <p><b>Used in:</b> {i.from.join(', ')}</p>}</div>}
+      <div className="sh-acts"><button className="btn" onClick={() => { close(); onMove() }}><Icon n="box" />Bought it: move to pantry</button>
+        <button className="btn g" onClick={() => { close(); onRemove() }}><Icon n="trash" />Not needed this week</button></div>
     </div></div>;
 }
