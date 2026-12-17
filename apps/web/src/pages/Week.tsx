@@ -34,7 +34,8 @@ export function WeekView() {
     catch (e) { if (e instanceof ConflictError) toast('Someone else just changed this week. Showing their version.'); else toast('Could not save: ' + (e as Error).message) }
   }
   const lock = (d: number, s: Slot) => { const k = d + '.' + s; save({ locks: w.locks.includes(k) ? w.locks.filter(x => x !== k) : [...w.locks, k] }) };
-  const pick = (d: number, s: Slot, id: string, name: string) => { setPop(d + '.' + s); save({ plan: applyPick(planInput(fd, ws), w.plan, d, s, id) }, name + ' added') };
+  const pick = (d: number, picks: [Slot, string][]) => { if (!picks.length) return; const inp = planInput(fd, ws); const np = picks.reduce((p, [s, id]) => applyPick(inp, p, d, s, id), w.plan);
+    setPop(d + '.' + picks[0][0]); save({ plan: np }, picks.length === 1 ? nameOf(picks[0][1], fd) + ' swapped in' : picks.length + ' dishes swapped in') };
   const swap = (d: number, s: Slot) => { const n = w.swap_count + 1; const np = swapSlot(planInput(fd, ws), w.plan, d, s, n + ':' + w.regen_count); if (!np) return toast('No other choice fits the rules here'); setPop(d + '.' + s); save({ plan: np, swap_count: n }) };
   const regen = () => { const r = w.regen_count + 1; setAnim(a => a + 1); save({ plan: generate(planInput(fd, ws), r, w.locks, w.plan), regen_count: r }, w.locks.length ? 'New suggestions. Locked items kept.' : 'Fresh menu suggested') };
   const gl: [number, number | null, string][] = [[sum.chicken, A.chicken.length, `chicken days of ${A.chicken.length} fixed`], [sum.paneer, A.paneer.length, `paneer days of ${A.paneer.length} fixed`], [sum.sprouts, A.sprouts.length, `sprouts days of ${A.sprouts.length} fixed`], [sum.iron, null, 'iron-rich days'], [sum.calcium, null, 'calcium-rich days'], [sum.onTarget, null, 'of 6 days on target']];
@@ -56,7 +57,7 @@ export function WeekView() {
   </>;
 }
 
-function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void; onPick: (d: number, s: Slot, id: string, name: string) => void }) {
+function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void; onPick: (d: number, picks: [Slot, string][]) => void }) {
   const { fd, ws } = useApp(); const { open } = useSheet(); const S = fd.settings, L = fd.lib.dishes, T = S.targets;
   const t = totals(day, fd.lib, S); const fl = flags(t, S); const [fixOpen, setFixOpen] = useState(false); const lk = (k: Slot) => locks.includes(d + '.' + k);
   const kind = d === 5 ? 'Weekend lunch' : riceDay(d, S) ? 'Rice day' : 'Roti day';
@@ -94,23 +95,32 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { 
   </article>;
 }
 
-/** Off-target day: swaps from My recipes that fix it. Tap a card to put it in the menu; Done closes the list. */
-function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; fl: string[]; onPick: (d: number, s: Slot, id: string, name: string) => void; show: boolean; setShow: (v: boolean) => void }) {
-  const { fd, ws } = useApp();
-  const fixes = useMemo(() => show && fl.length ? suggestFixes(planInput(fd, ws), plan, d, 8).filter(f => !locks.includes(d + '.' + f.slot)) : [], [show, fd, plan, d, locks, fl.length]);
+/** Off-target day: swaps from My recipes that fix it. Tap cards to choose (one per meal), see the result, then Done puts them in the menu. */
+function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; fl: string[]; onPick: (d: number, picks: [Slot, string][]) => void; show: boolean; setShow: (v: boolean) => void }) {
+  const { fd, ws } = useApp(); const [chosen, setChosen] = useState<Partial<Record<Slot, string>>>({});
+  const S = fd.settings, T = S.targets;
+  const fixes = useMemo(() => show && fl.length ? suggestFixes(planInput(fd, ws), plan, d, 8).filter(f => !locks.includes(d + '.' + f.slot)) : [], [show, fd, plan, d, locks]);
+  const picks = Object.entries(chosen) as [Slot, string][];
+  const preview = useMemo(() => { if (!picks.length) return null; const inp = planInput(fd, ws); const np = picks.reduce((p, [s, id]) => applyPick(inp, p, d, s, id), plan); const t = totals(np[d], fd.lib, S); return { t, fl: flags(t, S) } }, [chosen, plan, fd]);
   const what = fl.includes('Carb-heavy') ? 'cut carbs' : fl.includes('Low protein') ? 'add protein' : 'add fibre';
   const fmtD = (v: number, n: string) => Math.abs(v) < 2 ? null : <span className={'dl ' + ((n === 'carbs' ? v < 0 : v > 0) ? 'good' : 'bad')}>{v > 0 ? '+' : '−'}{Math.round(Math.abs(v))} g {n}</span>;
-  if (!show) return <div className="fixes"><button className="btn fixbtn" onClick={() => setShow(true)}><Icon n="sparkle" />See swaps to {what}</button></div>;
+  const toggle = (f: { slot: Slot; id: string }) => setChosen(c => { const n = { ...c }; if (n[f.slot] === f.id) delete n[f.slot]; else n[f.slot] = f.id; return n });
+  const finish = () => { if (picks.length) onPick(d, picks); setChosen({}); setShow(false) };
+  const cancel = () => { setChosen({}); setShow(false) };
+  if (!show) return fl.length ? <div className="fixes"><button className="btn fixbtn" onClick={() => setShow(true)}><Icon n="sparkle" />See swaps to {what}</button></div> : null;
   return <div className="fixes open" role="region" aria-label="Swaps for this day">
-    {fl.length ? <><h4>Tap a dish to swap it in</h4><p className="note">Each one is from My recipes and brings this day closer to its target. Swap as many as you like, then tap Done.</p></>
-      : <div className="fixok"><Icon n="check" /><b>This day is on target now.</b></div>}
-    {saved && fl.length > 0 && <p className="note">This week is saved. Tap Edit again at the top of the week to make changes.</p>}
-    {fl.length > 0 && !fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
-    <div className="fixgrid">{fixes.map(f => { const nm = nameOf(f.id, fd);
-      return <button key={f.slot + f.id} className="fixcard" disabled={saved} style={col(typeOf(f.id, fd))} onClick={() => onPick(d, f.slot, f.id, nm)} aria-label={`Swap ${nameOf(f.from || '', fd)} for ${nm}`}>
+    <h4>Choose swaps, then tap Done</h4>
+    <p className="note">Tap a dish to choose it; tap again to unchoose. You can choose one for each meal. Nothing changes until you tap Done.</p>
+    {saved && <p className="note warnline">This week is saved. Tap Edit again at the top of the week to make changes.</p>}
+    {!fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
+    <div className="fixgrid">{fixes.map(f => { const nm = nameOf(f.id, fd); const on = chosen[f.slot] === f.id; const other = !!chosen[f.slot] && !on;
+      return <button key={f.slot + f.id} className={'fixcard' + (on ? ' on' : '') + (other ? ' dim' : '')} disabled={saved} aria-pressed={on} style={col(typeOf(f.id, fd))} onClick={() => toggle(f)}>
         <span className="fa"><Art svg={artFor(f.id, fd)} /></span>
         <span className="fx"><small>{SLOTN[f.slot]} · instead of {nameOf(f.from || '', fd)}</small><b>{nm}</b><span className="dls">{fmtD(f.dc, 'carbs')}{fmtD(f.dp, 'protein')}{fmtD(f.df, 'fibre')}</span></span>
-        <span className="fgo"><Icon n="swap" /></span></button> })}</div>
-    <button className="btn p fixdone" onClick={() => setShow(false)}><Icon n="check" />Done</button>
+        <span className="fsel" aria-hidden="true">{on && <Icon n="check" />}</span></button> })}</div>
+    {preview && <div className={'fixprev' + (preview.fl.length ? '' : ' ok')}><b>{preview.fl.length ? 'After these swaps: ' + preview.fl.join(', ').toLowerCase() : 'After these swaps: on target'}</b>
+      <span>Protein {Math.round(preview.t.p)}/{T.protein} g · Carbs {Math.round(preview.t.c)}/{T.carbs} g · Fibre {Math.round(preview.t.f)}/{T.fibre} g</span></div>}
+    <div className="fixacts"><button className="btn" onClick={cancel}>Cancel</button>
+      <button className="btn p" disabled={saved} onClick={finish}><Icon n="check" />{picks.length ? `Done, swap ${picks.length}` : 'Done'}</button></div>
   </div>;
 }
