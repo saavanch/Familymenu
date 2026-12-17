@@ -6,13 +6,16 @@ export interface Ingredient { n: string; q: number; u: 'g' | 'ml' | 'pc' | 'tsp'
 export interface Dish { id: string; name: string; type: DishType; goes: '' | 'R' | 'T' | 'E' | 'S' | 'solo'; p: number; c: number; f: number; tags: string[]; chut: string[]; ing: Ingredient[]; prep: { k: 'S' | 'N'; t: string }[]; steps: string[]; chk?: boolean; custom?: boolean; owner?: string | null; cuisine?: string; region?: string; portionG?: number | null; kcal?: number | null; timeMin?: number | null; serves?: string | null; photo?: string | null; photoStatus?: string; submission?: string }
 export interface Fruit { id: string; name: string; p: number; c: number; f: number; q: number; u: 'pc' | 'g'; enabled?: boolean; photo?: string | null; regions?: string[] }
 export interface Drink { id: string; name: string; p: number; c: number; f: number; kid: boolean; gap: '' | 'fibre' | 'protein'; ing: Ingredient[]; enabled?: boolean; photo?: string | null; regions?: string[] }
-export interface Diner { label: string; age: number; w: number; adult?: boolean }
+export type Diet = 'vegan' | 'veg' | 'egg' | 'nonveg';
+export interface Diner { label: string; age: number; w: number; adult?: boolean; diet?: Diet }
 export interface Settings {
   diners: Diner[]; dinnerShare: number; treatCap: number; anchors: { chicken: number[]; paneer: number[]; sprouts: number[] };
   startRice: boolean; targets: { protein: number; carbs: number; fibre: number }; recencyWindowDays: number; historyWeeks: number;
 }
 export interface Lunch { main?: string; rice?: string; bread?: string; side?: string }
-export interface Day { drink?: string | null; bf?: string | null; fruit?: string | null; lunch?: Lunch | null; snack?: string | null }
+/** alt: a second dish for people whose food rule the slot's dish breaks (e.g. veg members on a chicken day). */
+export type Alt = Partial<Record<'drink' | 'bf' | 'lunch' | 'snack', string>>;
+export interface Day { drink?: string | null; bf?: string | null; fruit?: string | null; lunch?: Lunch | null; snack?: string | null; alt?: Alt }
 export type Plan = Day[];
 export type Slot = 'drink' | 'bf' | 'fruit' | 'lunch' | 'snack';
 export interface SavedWeek { weekStart: string; plan: Plan }
@@ -46,6 +49,7 @@ const has = (d: { tags?: string[] } | undefined | null, t: string) => !!d && !!d
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 export const riceDay = (d: number, s: Settings) => (d % 2 === 0) === !!s.startRice;
 export function dayIds(day: Day | undefined) { const out: string[] = []; if (!day) return out; for (const k of ['drink', 'bf', 'fruit', 'snack'] as const) { const v = day[k]; if (v) out.push(v) } const L = day.lunch || {}; for (const k of ['main', 'rice', 'bread', 'side'] as const) { const v = L[k]; if (v) out.push(v) } return out }
+export function altIds(day: Day | undefined) { return Object.values(day?.alt || {}).filter(Boolean) as string[] }
 
 interface Env { lib: Library; L: Record<string, Dish>; st: Settings; start: number; hist: Record<string, number>; r: () => number; win: number; favs: Record<string, number> }
 function makeEnv(inp: PlanInput, salt: string): Env {
@@ -156,18 +160,62 @@ function nudge(P: Plan, locks: string[], E: Env) {
     if (best) (P[d] as any)[best[0]] = best[1] }
 }
 
+/* ---------- mixed food rules ---------- */
+export const DIET_RANK: Record<Diet, number> = { vegan: 0, veg: 1, egg: 2, nonveg: 3 };
+export const DIET_NAME: Record<Diet, string> = { vegan: 'vegan', veg: 'veg', egg: 'eggetarian', nonveg: 'non-veg' };
+const MEAT_RE = /chicken|mutton|lamb|goat|keema|pork|beef|bacon|\bham\b|fish|prawn|shrimp|crab|squid|ilish|machh|meen|karimeen|surmai|chingri|royyala|kozhi|kodi|kombdi|murgh|duck|rogan josh|laal maas|nihari|haleem|salli boti|galouti|seekh|sorpotel|vindaloo/i;
+const DAIRY_RE = /\b(milk|curd|yogurt|yoghurt|dahi|paneer|ghee|butter|buttermilk|cream|cheese|khoa|khoya|mawa|condensed milk|malai|honey|lassi|chhena|rabri)\b/i;
+/** The least strict diet that can eat this: 0 vegan, 1 veg, 2 eggetarian, 3 non-veg. */
+export function dishLevel(x: { name: string; tags?: string[]; ing?: Ingredient[] } | null | undefined): number {
+  if (!x) return 0; const tags = x.tags || []; const txt = x.name + ' ' + (x.ing || []).map(i => i.n).join(' ');
+  if (tags.includes('ck') || tags.includes('fi') || MEAT_RE.test(txt)) return 3;
+  if (tags.includes('eg') || /\beggs?\b|omelette|anda\b|mutta/i.test(txt)) return 2;
+  if (DAIRY_RE.test(txt)) return 1; return 0;
+}
+const dinerRank = (p: Diner) => DIET_RANK[p.diet || 'nonveg'];
+/** Who can't eat a dish (by diner index). */
+export function cantEat(level: number, s: Settings) { return s.diners.map((p, i) => [p, i] as const).filter(([p]) => dinerRank(p) < level).map(([, i]) => i) }
+/** The day's dish (or lunch main) in a slot, and its alt. */
+const slotDish = (day: Day, k: keyof Alt) => k === 'lunch' ? day.lunch?.main : day[k];
+const itemOf = (lib: Library, id?: string | null): any => id ? lib.dishes[id] || lib.drinks.find(o => o.id === id) || null : null;
+/** Share of a slot's portions that eat the main dish (the rest eat the alt). */
+export function mainShare(day: Day, k: keyof Alt, lib: Library, s: Settings) {
+  if (!day.alt?.[k]) return 1; const P = portions(s) || 1; const out = cantEat(dishLevel(itemOf(lib, slotDish(day, k))), s);
+  return Math.max(0, 1 - out.reduce((a, i) => a + (+s.diners[i].w || 0), 0) / P);
+}
+function addAlts(P: Plan, E: Env, only?: [number, Slot]) {
+  const { L, lib, st, r } = E; if (!st.diners.some(p => p.diet && p.diet !== 'nonveg')) { for (const day of P) delete day.alt; return }
+  const used = new Set<string>(); P.forEach(day => { for (const id of dayIds(day)) used.add(id); for (const v of Object.values(day.alt || {})) if (v) used.add(v) });
+  P.forEach((day, d) => {
+    if (only && only[0] !== d) return; const keep: Alt = { ...(day.alt || {}) };
+    for (const k of ['drink', 'bf', 'lunch', 'snack'] as (keyof Alt)[]) {
+      if (only && only[1] !== k && keep[k]) continue;
+      const cur = slotDish(day, k); const lvl = dishLevel(itemOf(lib, cur)); const out = cantEat(lvl, st);
+      if (!cur || !out.length) { delete keep[k]; continue }
+      const max = Math.min(...out.map(i => dinerRank(st.diners[i])));
+      if (keep[k] && dishLevel(itemOf(lib, keep[k])) <= max) continue;
+      let items: Item[];
+      if (k === 'drink') items = lib.drinks.filter(x => lib.enabled(x.id)).map(x => ({ ...x, tags: [] as string[] }));
+      else if (k === 'lunch') { const m = L[cur]; const ok = d === 5 ? ['w', 'l'] : ['l'];
+        items = Object.values(L).filter(x => ok.includes(x.type) && lib.enabled(x.id) && (m?.goes === 'solo' ? true : x.goes !== 'solo')) }
+      else items = Object.values(L).filter(x => x.type === (k === 'bf' ? 'b' : 's') && lib.enabled(x.id));
+      const v = choose(items, [x => x.id !== cur, x => dishLevel(x as any) <= max], [x => !used.has(x.id), x => !prevWk(E, x.id)], 10, r, x => rec(E, x.id, d) + (PROT.some(t => (x.tags || []).includes(t)) ? .2 : 0));
+      if (v) { keep[k] = v.id; used.add(v.id) } else delete keep[k] }
+    if (Object.keys(keep).length) day.alt = keep; else delete day.alt });
+}
+
 /** Build a week. Locked slots are copied from prevPlan. */
 export function generate(inp: PlanInput, regen = 0, locks: string[] = [], prevPlan: Plan | null = null): Plan {
   const E = makeEnv(inp, String(regen)); const P: Plan = Array.from({ length: 6 }, () => ({}));
   for (const k of locks) { const [d, s] = k.split('.'); const v = prevPlan?.[+d]?.[s as Slot]; if (v) (P[+d] as any)[s] = clone(v) }
   for (let d = 0; d < 6; d++) for (const s of ['lunch', 'snack', 'bf', 'drink', 'fruit'] as Slot[]) { if (P[d][s]) continue; (P[d] as any)[s] = fill(s, d, P, E, null) }
-  nudge(P, locks, E); return P;
+  nudge(P, locks, E); addAlts(P, E); return P;
 }
 /** Replace one slot with a different valid choice. Returns null if nothing else fits. */
 export function swapSlot(inp: PlanInput, plan: Plan, d: number, slot: Slot, nonce: string): Plan | null {
   const E = makeEnv(inp, `s${d}.${slot}.${nonce}`); const P = clone(plan); const cur: any = P[d][slot];
   const exclude = slot === 'lunch' ? cur?.main : cur; (P[d] as any)[slot] = null; const v = fill(slot, d, P, E, exclude);
-  if (v == null || (slot === 'lunch' ? v.main === cur?.main : v === cur)) return null; (P[d] as any)[slot] = v; return P;
+  if (v == null || (slot === 'lunch' ? v.main === cur?.main : v === cur)) return null; (P[d] as any)[slot] = v; if (P[d].alt && slot in P[d].alt!) delete (P[d].alt as any)[slot]; addAlts(P, E, [d, slot]); return P;
 }
 
 /* ---------- shopping & prep ---------- */
@@ -189,10 +237,13 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
   const add = (i: Ingredient, k: number, from: string | null) => { if (PANTRY.includes(i.n.toLowerCase())) return; let u: string = i.u, q = i.q * k; if (u === 'tbsp') { u = 'tsp'; q *= 3 } const key = i.n.toLowerCase() + '|' + u;
     (m[key] ??= { n: i.n, u, q: 0, cat: category(i.n), from: new Set() }).q += q; if (from) m[key].from.add(from) };
   const addDish = (id: string | null | undefined, k: number) => { const x = id ? lib.dishes[id] : null; if (!x) return; x.ing.forEach(i => add(i, k, x.name)); for (const c of x.chut || []) { const y = lib.dishes[c]; y?.ing.forEach(i => add(i, P * .5, y.name)) } };
-  plan.forEach((day, d) => { if (!day) return; P = at(d, 'bf'); addDish(day.bf, P); P = at(d, 'snack'); addDish(day.snack, P); const lu = day.lunch || {};
-    P = at(d, 'lunch'); const lk = at(d, 'lunch') + ds * at(d, 'dinner'); for (const k of ['main', 'rice', 'bread', 'side'] as const) addDish(lu[k], lk);
+  plan.forEach((day, d) => { if (!day) return; const sh = (k: keyof Alt) => mainShare(day, k, lib, s); const alt = day.alt || {};
+    P = at(d, 'bf'); addDish(day.bf, P * sh('bf')); addDish(alt.bf, P * (1 - sh('bf'))); P = at(d, 'snack'); addDish(day.snack, P * sh('snack')); addDish(alt.snack, P * (1 - sh('snack'))); const lu = day.lunch || {};
+    P = at(d, 'lunch'); const lk = at(d, 'lunch') + ds * at(d, 'dinner'); for (const k of ['rice', 'bread', 'side'] as const) addDish(lu[k], lk);
+    addDish(lu.main, lk * sh('lunch')); addDish(alt.lunch, lk * (1 - sh('lunch')));
     P = at(d, 'fruit'); const f = lib.fruits.find(o => o.id === day.fruit); if (f) add({ n: f.name, q: f.q, u: f.u }, P, null);
-    P = at(d, 'drink'); const dr = lib.drinks.find(o => o.id === day.drink); if (dr) dr.ing.forEach(i => add(i, dr.kid ? P : Math.max(0, P - childWeight(s)), dr.name)) });
+    P = at(d, 'drink'); const dr = lib.drinks.find(o => o.id === day.drink); if (dr) dr.ing.forEach(i => add(i, (dr.kid ? P : Math.max(0, P - childWeight(s))) * sh('drink'), dr.name));
+    const da = lib.drinks.find(o => o.id === alt.drink); if (da) da.ing.forEach(i => add(i, P * (1 - sh('drink')), da.name)) });
   return Object.entries(m).filter(([, x]) => x.q > 0).map(([key, x]) => ({ key, n: x.n, u: x.u, q: x.q, cat: x.cat, from: [...x.from] }));
 }
 /** Ingredients one day of the plan uses (for taking stock out of the pantry when it is cooked). */
@@ -221,7 +272,7 @@ export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'
 export interface PrepList { sun: { t: string; from: string[] }[]; eve: { lab: string; d: number; items: { t: string; from: string[] }[] }[]; gen: [string, string][] }
 export function prep(plan: Plan, lib: Library, s: Settings): PrepList {
   const L = lib.dishes, sun: Record<string, Set<string>> = {}, eve: Record<string, { d: number; items: Record<string, Set<string>> }> = {};
-  plan.forEach((day, d) => { const ids = [day.bf, day.snack, ...(['main', 'rice', 'bread', 'side'] as const).map(k => day.lunch?.[k])].filter(Boolean) as string[];
+  plan.forEach((day, d) => { const ids = [day.bf, day.snack, ...(['main', 'rice', 'bread', 'side'] as const).map(k => day.lunch?.[k]), day.alt?.bf, day.alt?.lunch, day.alt?.snack].filter(Boolean) as string[];
     for (const id of ids) { const x = L[id]; if (!x) continue; for (const p of x.prep || []) {
       if (p.k === 'S') (sun[p.t] ??= new Set()).add(x.name);
       else { const lab = (d === 0 ? 'Sunday' : DAY_NAMES[d - 1]) + ' evening, for ' + DAY_NAMES[d]; const g = (eve[lab] ??= { d, items: {} }); (g.items[p.t] ??= new Set()).add(x.name) } } } });

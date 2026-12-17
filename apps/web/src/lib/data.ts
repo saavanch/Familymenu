@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient, QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import { generate, DEFAULT_SETTINGS, addDays, dayNum, skipWeights, type Skips, type Dish, type Fruit, type Drink, type Library, type Plan, type Settings, type PlanInput } from '@family-menu/planner';
+import { generate, DEFAULT_SETTINGS, dishLevel, type Diet, addDays, dayNum, skipWeights, type Skips, type Dish, type Fruit, type Drink, type Library, type Plan, type Settings, type PlanInput } from '@family-menu/planner';
 
 /* ---------- row types ---------- */
 export interface Family { id: string; name: string; timezone: string; locale: string; primary_admin_id: string; referral_code: string }
 export interface Membership { family_id: string; role: 'admin' | 'user'; families: Family }
 export interface WeekRow { id: string; family_id: string; week_start: string; status: 'draft' | 'saved'; regen_count: number; swap_count: number; plan: Plan; locks: string[]; version: number; updated_by: string | null }
-export interface DinerRow { id: string; label: string; age: number; is_adult: boolean; portion_weight: number; sort: number; user_id: string | null }
+export interface DinerRow { id: string; label: string; age: number; is_adult: boolean; portion_weight: number; sort: number; user_id: string | null; diet?: Diet | null }
 export interface PantryRow { id: string; name: string; unit: 'g' | 'ml' | 'pc' | 'tsp'; qty: number; low_at: number; updated_at: string }
 export interface SkipRow { diner_id: string; day: string; slot: string }
 export interface FamilyData {
@@ -38,7 +38,7 @@ const toDish = (r: any): Dish => ({ id: r.origin_id && r.scope === 'family' ? r.
   ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
 export function toSettings(s: any, diners: DinerRow[]): Settings {
   if (!s) return DEFAULT_SETTINGS;
-  return { diners: diners.map(d => ({ label: d.label, age: d.age, w: +d.portion_weight, adult: d.is_adult })), dinnerShare: +s.dinner_share, treatCap: s.treat_cap, anchors: s.anchors, startRice: s.start_rice,
+  return { diners: diners.map(d => ({ label: d.label, age: d.age, w: +d.portion_weight, adult: d.is_adult, diet: d.diet || s.profile?.diet || undefined })), dinnerShare: +s.dinner_share, treatCap: s.treat_cap, anchors: s.anchors, startRice: s.start_rice,
     targets: s.targets, recencyWindowDays: s.recency_window_days, historyWeeks: s.history_weeks };
 }
 
@@ -114,6 +114,7 @@ export function breaksRules(d: Dish, p: any): boolean {
   const txt = d.name + ' ' + d.ing.map(i => i.n).join(' ');
   const egg = d.tags.includes('eg') || /\beggs?\b/i.test(txt);
   const meats = MEAT.filter(([, re]) => re.test(txt)).map(([k]) => k).concat(d.tags.includes('ck') ? ['chicken'] : [], d.tags.includes('fi') ? ['fish'] : []);
+  if (p.diet === 'vegan' && dishLevel(d) > 0) return true;
   if (p.diet === 'veg' && (egg || meats.length)) return true;
   if (p.diet === 'egg' && meats.length) return true;
   if (p.diet === 'nonveg' && Array.isArray(p.meats) && p.meats.length && meats.some(m => !p.meats.includes(m === 'duck' ? 'chicken' : m))) return true;

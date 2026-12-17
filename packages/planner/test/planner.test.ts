@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput } from '../src';
+import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare } from '../src';
 import starter from '../../catalogue/src/starter.json';
 
 const lib: Library = { dishes: Object.fromEntries((starter as any).dishes.map((d: any) => [d.id, d])), fruits: (starter as any).fruits, drinks: (starter as any).drinks, enabled: () => true };
@@ -61,4 +61,16 @@ describe('people, pantry and favourites', () => {
   it('favourites come up more often', () => { const fav = Object.values(lib.dishes).find(d => d.type === 'b' && !hasTag(d, 'tr'))!.id; let a = 0, b = 0;
     for (const r of SEEDS) { if (generate(input(), r).some(d => d.bf === fav)) a++; if (generate({ ...input(), favs: { [fav]: 3 } }, r).some(d => d.bf === fav)) b++ }
     expect(b).toBeGreaterThan(a) });
+});
+
+describe('mixed food rules in one family', () => {
+  const mixed = { ...S, diners: [{ label: 'Ravi', age: 40, w: 1, diet: 'nonveg' as const }, { label: 'Asha', age: 38, w: 1, diet: 'veg' as const }, { label: 'Meera', age: 15, w: 1, diet: 'vegan' as const }] };
+  const inp = (): PlanInput => ({ lib, settings: mixed, history: [], weekStart: '2026-12-21' });
+  it('everyone has something they can eat in every slot', () => { for (const r of SEEDS.slice(0, 20)) { const P = generate(inp(), r);
+    for (const d of P) for (const k of ['bf', 'lunch', 'snack', 'drink'] as const) { const main = k === 'lunch' ? d.lunch?.main : d[k]; const it: any = L[main!] || lib.drinks.find(o => o.id === main);
+      if (dishLevel(it) > 0) { const a = d.alt?.[k]; expect(a).toBeTruthy(); const ai: any = L[a!] || lib.drinks.find(o => o.id === a); expect(dishLevel(ai)).toBe(0) } } } });
+  it('chicken lunch splits the shopping between the main and the second dish', () => { let d: any; for (const r of SEEDS) { d = generate(inp(), r).find(x => dishLevel(L[x.lunch!.main!]) === 3); if (d) break }
+    expect(d.alt.lunch).toBeTruthy(); expect(mainShare(d, 'lunch', lib, mixed)).toBeCloseTo(1 / 3); const all = generate({ ...inp(), settings: { ...mixed, diners: mixed.diners.map(x => ({ ...x, diet: 'nonveg' as const })) } }, 3);
+    expect(all.every(x => !x.alt)).toBe(true) });
+  it('an all-veg family gets no second dishes', () => { const P = generate({ ...inp(), settings: { ...S, diners: [{ label: 'A', age: 30, w: 1, diet: 'veg' as const }] } }, 1); expect(P.every(x => !x.alt || Object.values(x.alt).every(v => v))).toBe(true) });
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, totals, hasTag, type Day, type Slot } from '@family-menu/planner';
+import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, totals, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
 import { ConflictError, planInput, useWeek, writeWeek } from '../lib/data';
@@ -62,6 +62,10 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap }: { d: numbe
   const dn = (id?: string | null, sm?: boolean) => id ? <button key={id} className={'dn' + (sm ? ' sm' : '')} style={col(typeOf(id, fd))} onClick={e => open(<RecipeSheet id={id} />, e.currentTarget)}>{nameOf(id, fd)}</button> : null;
   const dr = fd.lib.drinks.find(o => o.id === day.drink); const kid = S.diners.find(x => +x.age < 12);
   const alt = dr && !dr.kid && kid ? `For ${kid.label.split(',')[0].toLowerCase()}: ${(fd.lib.drinks.find(o => o.kid && o.id !== day.drink && fd.lib.enabled(o.id)) || { name: 'Buttermilk' }).name}` : '';
+  // mixed food rules: who eats the second dish in this slot
+  const forOthers = (k: keyof Alt) => { const a = day.alt?.[k]; if (!a) return null; const cur = k === 'lunch' ? day.lunch?.main : (day as any)[k];
+    const it: any = L[cur] || fd.lib.drinks.find(o => o.id === cur); const who = cantEat(dishLevel(it), S).map(i => S.diners[i]);
+    if (!who.length) return null; return <div className="altfor"><span>For {who.map(x => x.label).join(', ')} <em>({[...new Set(who.map(x => DIET_NAME[x.diet || 'nonveg']))].join(', ')})</em></span>{dn(a, true)}</div> };
   const chut = (id?: string | null) => { const x = id ? L[id] : null; return x?.chut?.length ? 'with ' + x.chut.map(c => L[c]?.name).filter(Boolean).join(' + ') : '' };
   const sn = day.snack ? L[day.snack] : undefined;
   const row = (k: Slot, inner: React.ReactNode, type: string, note = '') => <li key={k} className={'slot' + (lk(k) ? ' lk' : '') + (pop === d + '.' + k ? ' pop' : '')} style={col(type)}>
@@ -75,11 +79,11 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap }: { d: numbe
   return <article className="day" style={{ ['--i' as any]: d + 1 }}>
     <header><div><h3>{fmt(addDays(ws, d), { weekday: 'short', day: 'numeric', month: 'short' })}</h3><span className="kind">{kind}</span></div>{!fl.length && <span className="ok">On target</span>}</header>
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
-      {row('drink', <div className="names">{dn(day.drink)}</div>, 'dr', alt)}
-      {row('bf', <div className="names">{dn(day.bf)}</div>, 'b', chut(day.bf))}
+      {row('drink', <><div className="names">{dn(day.drink)}</div>{forOthers('drink')}</>, 'dr', day.alt?.drink ? '' : alt)}
+      {row('bf', <><div className="names">{dn(day.bf)}</div>{forOthers('bf')}</>, 'b', chut(day.bf))}
       {row('fruit', <div className="names">{dn(day.fruit)}</div>, 'fr')}
-      {row('lunch', <div className="names">{dn(lu.main)}{(['rice', 'bread', 'side'] as const).filter(k => lu[k]).map(k => <span key={k} style={{ display: 'contents' }}><span className="plus">+</span>{dn(lu[k], true)}</span>)}</div>, d === 5 ? 'w' : 'l', lunchProt(L, lu).map(p => TAGN[p]).join(', '))}
-      {row('snack', <div className="names">{dn(day.snack)}</div>, 's', [chut(day.snack), hasTag(sn, 'sp') ? 'Sprouts can stand in for dinner' : hasTag(sn, 'dn') ? 'Can stand in for dinner' : ''].filter(Boolean).join(' · '))}
+      {row('lunch', <><div className="names">{dn(lu.main)}{(['rice', 'bread', 'side'] as const).filter(k => lu[k]).map(k => <span key={k} style={{ display: 'contents' }}><span className="plus">+</span>{dn(lu[k], true)}</span>)}</div>{forOthers('lunch')}</>, d === 5 ? 'w' : 'l', lunchProt(L, lu).map(p => TAGN[p]).join(', '))}
+      {row('snack', <><div className="names">{dn(day.snack)}</div>{forOthers('snack')}</>, 's', [chut(day.snack), hasTag(sn, 'sp') ? 'Sprouts can stand in for dinner' : hasTag(sn, 'dn') ? 'Can stand in for dinner' : ''].filter(Boolean).join(' · '))}
     </ul>
     <div className="dinner">Dinner: lunch carried forward, about {Math.round(S.dinnerShare * 100)}% of a portion</div>
     <div className="daytools"><EatingChip day={addDays(ws, d)} onOpen={e => open(<SkipSheet day={addDays(ws, d)} />, e.currentTarget)} />{saved && dayNum(addDays(ws, d)) <= dayNum(ymdToday()) + 1 && <CookedButton d={d} plan={plan} ws={ws} />}</div>

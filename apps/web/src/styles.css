@@ -448,3 +448,6 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 [data-style=tactile] .rc .art{transform:translateX(-50%) rotate(-4deg)}
 .facts .yt{margin-left:0}
 .pickcount{font-weight:700;color:var(--accent,#2f6b4f);margin:.2rem 0 .6rem}
+.altfor{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:.82rem;color:var(--muted,#6b6b6b)}
+.altfor em{font-style:normal;opacity:.8}
+.dietrow .toggles button{padding:6px 10px}

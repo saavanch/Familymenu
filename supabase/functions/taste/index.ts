@@ -27,6 +27,8 @@ Deno.serve(async (req) => {
   if (mem?.role !== 'admin') return json({ error: 'only an admin can set up the family taste' }, 403);
   const { data: st } = await db.from('family_settings').select('profile').eq('family_id', family_id).single();
   const p = st?.profile || {};
+  const { data: ppl } = await db.from('diners').select('label,age,diet').eq('family_id', family_id).order('sort');
+  const members = (ppl || []).map((x: any) => `${x.label} (${x.age}, ${x.diet || p.diet || 'nonveg'})`).join(', ');
   const { data: dishes } = await db.from('dishes').select('id,name,type,cuisine,region,tags').or(`scope.eq.global,family_id.eq.${family_id}`);
   const byId = Object.fromEntries((dishes || []).map((d: any) => [d.id, d]));
   const names = (ids: string[] = []) => ids.map(i => byId[i]?.name).filter(Boolean).join(', ') || 'none';
@@ -34,10 +36,11 @@ Deno.serve(async (req) => {
   if (!OPENAI) return json({ error: 'taste model not set up' }, 500);
   const prompt = `A family set up a weekly Indian home meal planner. Rank the library for them.
 Family: from ${p.place || '-'}, ${(p.states?.length ? p.states : [p.state]).filter(Boolean).join(' + ') || '-'}. Food rules: ${p.diet || 'nonveg'}${p.meats?.length ? ' (eats: ' + p.meats.join(', ') + ')' : ''}${p.noOnionGarlic ? ', no onion or garlic' : ''}.
+People: ${members || '-'}. Food rules can differ per person; the planner adds a second dish for anyone a meal does not suit, so boost plenty of dishes that suit the strictest members too.
 Cuisines they want: ${(p.cuisines || []).join(', ') || 'any'}.
 Family favourites: ${names(p.familyFavs)}.
 The cook usually makes: ${names(p.cookUsual)}. The cook enjoys making: ${names(p.cookLikes)}. The cook would rather not make: ${names(p.cookAvoid)}.
-The cook's comfort matters most: favour dishes the cook usually makes or enjoys and that the family likes; similar dishes from the same region count too.
+The cook's comfort matters most: favour dishes the cook usually makes or enjoys and that the family likes; similar dishes from the same region count too. If the family comes from more than one state, balance dishes from all of them.
 Avoid anything breaking their food rules, anything the cook would rather not make, and dishes clearly outside their cuisines (but keep everyday basics like rice, roti, chutneys, fruit-friendly breakfasts).
 Library (id|name|type|cuisine|region|tags; types b breakfast, l lunch, w weekend, s snack, sd side, r rice, br bread, c chutney, so soup, sa sauce, ds dessert):
 ${lib}
