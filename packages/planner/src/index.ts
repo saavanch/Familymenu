@@ -1,0 +1,250 @@
+/* Family Menu planner: pure functions, same code on client and server.
+   Input in, plan out. Deterministic for a given week start and regeneration counter. */
+
+export type DishType = 'b' | 'l' | 'w' | 's' | 'sd' | 'r' | 'br' | 'c';
+export interface Ingredient { n: string; q: number; u: 'g' | 'ml' | 'pc' | 'tsp' | 'tbsp' }
+export interface Dish { id: string; name: string; type: DishType; goes: '' | 'R' | 'T' | 'E' | 'S' | 'solo'; p: number; c: number; f: number; tags: string[]; chut: string[]; ing: Ingredient[]; prep: { k: 'S' | 'N'; t: string }[]; steps: string[]; chk?: boolean; custom?: boolean; owner?: string | null; cuisine?: string; photo?: string | null; photoStatus?: string; submission?: string }
+export interface Fruit { id: string; name: string; p: number; c: number; f: number; q: number; u: 'pc' | 'g'; enabled?: boolean; photo?: string | null }
+export interface Drink { id: string; name: string; p: number; c: number; f: number; kid: boolean; gap: '' | 'fibre' | 'protein'; ing: Ingredient[]; enabled?: boolean; photo?: string | null }
+export interface Diner { label: string; age: number; w: number; adult?: boolean }
+export interface Settings {
+  diners: Diner[]; dinnerShare: number; treatCap: number; anchors: { chicken: number[]; paneer: number[]; sprouts: number[] };
+  startRice: boolean; targets: { protein: number; carbs: number; fibre: number }; recencyWindowDays: number; historyWeeks: number;
+}
+export interface Lunch { main?: string; rice?: string; bread?: string; side?: string }
+export interface Day { drink?: string | null; bf?: string | null; fruit?: string | null; lunch?: Lunch | null; snack?: string | null }
+export type Plan = Day[];
+export type Slot = 'drink' | 'bf' | 'fruit' | 'lunch' | 'snack';
+export interface SavedWeek { weekStart: string; plan: Plan }
+export interface Library { dishes: Record<string, Dish>; fruits: Fruit[]; drinks: Drink[]; enabled: (id: string) => boolean }
+export interface PlanInput { lib: Library; settings: Settings; history: SavedWeek[]; weekStart: string; /** dish id → how many people marked it a favourite */ favs?: Record<string, number> }
+/** Portion weight skipped, keyed `${dayIndex}.${slot}`; slot is a Slot or 'dinner'. */
+export type Skips = Record<string, number>;
+
+export const SLOTS: Slot[] = ['drink', 'bf', 'fruit', 'lunch', 'snack'];
+export const PROT = ['ck', 'pn', 'eg', 'fi'];
+export const DEFAULT_SETTINGS: Settings = {
+  diners: [{ label: 'Man, 44', age: 44, w: 1 }, { label: 'Woman, 41', age: 41, w: .85 }, { label: 'Girl, 17', age: 17, w: .85 }, { label: 'Boy, 7', age: 7, w: .6 }],
+  dinnerShare: .5, treatCap: 2, anchors: { chicken: [0, 2], paneer: [1, 3], sprouts: [1, 3, 4] }, startRice: true,
+  targets: { protein: 55, carbs: 240, fibre: 28 }, recencyWindowDays: 28, historyWeeks: 10
+};
+
+/* ---------- dates (local, no time zones) ---------- */
+const pad = (n: number) => String(n).padStart(2, '0');
+export const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) };
+export const addDays = (s: string, n: number) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d) };
+export const dayNum = (s: string) => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5) };
+/** Next Monday on Saturday or Sunday, otherwise this week's Monday. */
+export function planningWeek(now = new Date()) { const g = now.getDay(); const d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d.setDate(d.getDate() + (g === 6 ? 2 : g === 0 ? 1 : 1 - g)); return ymd(d) }
+
+/* ---------- seeded random ---------- */
+export function rng(seed: number) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+export function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) } return h >>> 0 }
+
+const has = (d: { tags?: string[] } | undefined | null, t: string) => !!d && !!d.tags && d.tags.includes(t);
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
+export const riceDay = (d: number, s: Settings) => (d % 2 === 0) === !!s.startRice;
+export function dayIds(day: Day | undefined) { const out: string[] = []; if (!day) return out; for (const k of ['drink', 'bf', 'fruit', 'snack'] as const) { const v = day[k]; if (v) out.push(v) } const L = day.lunch || {}; for (const k of ['main', 'rice', 'bread', 'side'] as const) { const v = L[k]; if (v) out.push(v) } return out }
+
+interface Env { lib: Library; L: Record<string, Dish>; st: Settings; start: number; hist: Record<string, number>; r: () => number; win: number; favs: Record<string, number> }
+function makeEnv(inp: PlanInput, salt: string): Env {
+  const start = dayNum(inp.weekStart), lim = start - inp.settings.historyWeeks * 7, hist: Record<string, number> = {};
+  for (const w of inp.history) { const s = dayNum(w.weekStart); if (s >= start || s < lim) continue; w.plan.forEach((day, i) => { for (const id of dayIds(day)) hist[id] = Math.max(hist[id] ?? -1e9, s + i) }) }
+  return { lib: inp.lib, L: inp.lib.dishes, st: inp.settings, start, hist, r: rng(hash(inp.weekStart + '#' + salt)), win: inp.settings.recencyWindowDays || 28, favs: inp.favs || {} };
+}
+function countCtx(P: Plan, skipD: number, skipS: Slot, L: Record<string, Dish>) {
+  const c = { used: {} as Record<string, number>, treats: 0, fish: 0, ckBf: 0, solo: 0 };
+  P.forEach((day, d) => { for (const s of SLOTS) { if (d === skipD && s === skipS) continue; const v = day[s]; if (!v) continue;
+    const ids = s === 'lunch' ? [(v as Lunch).main, (v as Lunch).rice, (v as Lunch).bread, (v as Lunch).side].filter(Boolean) as string[] : [v as string];
+    for (const id of ids) { c.used[id] = (c.used[id] || 0) + 1; const x = L[id]; if (!x) continue; if (has(x, 'tr')) c.treats++;
+      if (s === 'lunch' && has(x, 'fi')) c.fish++; if (s === 'bf' && has(x, 'ck')) c.ckBf++; if (s === 'lunch' && id === (v as Lunch).main && x.goes === 'solo') c.solo++ } } });
+  return c;
+}
+type Item = { id: string; tags: string[] } & Record<string, any>;
+function choose<T extends Item>(items: T[], hard: ((x: T) => boolean)[], soft: ((x: T) => boolean)[], k: number, r: () => number, score: (x: T) => number, wt: (x: T) => number = () => 1): T | null {
+  const pool = items.filter(x => hard.every(f => f(x))); if (!pool.length) return null;
+  let s = soft.slice(), p: T[] = [];
+  while (true) { p = pool.filter(x => s.every(f => f(x))); if (p.length || !s.length) break; s.pop() }
+  if (!p.length) p = pool;
+  const sc = p.map(x => ({ x, s: score(x) })).sort((a, b) => b.s - a.s || (a.x.id < b.x.id ? -1 : 1)).slice(0, k);
+  const w = sc.map(o => Math.max(.03, o.s + .3) ** 2 * wt(o.x)); let t = w.reduce((a, b) => a + b, 0) * r();
+  for (let i = 0; i < sc.length; i++) { t -= w[i]; if (t <= 0) return sc[i].x } return sc[sc.length - 1].x;
+}
+const favBonus = (E: Env, id: string) => Math.min(E.favs[id] || 0, 3) * .15;
+const rec = (E: Env, id: string, d: number) => { const x = E.L[id]; if (x && has(x, 'basic')) return 1; const l = E.hist[id]; const base = l == null ? 1 : Math.min(Math.max(E.start + d - l, 0), E.win) / E.win; return base + favBonus(E, id) };
+const prevWk = (E: Env, id: string) => { const x = E.L[id]; if (x && has(x, 'basic')) return false; const l = E.hist[id]; return l != null && l >= E.start - 7 };
+const lunchProt = (L: Record<string, Dish>, v?: Lunch | null) => v ? [v.main, v.side].flatMap(id => id && L[id] ? L[id].tags.filter(t => PROT.includes(t)) : []) : [];
+
+function fill(slot: Slot, d: number, P: Plan, E: Env, exclude: string | null): any {
+  const { L, st, r, lib } = E; const ctx = countCtx(P, d, slot, L); const cap = st.treatCap ?? 2;
+  const prev = P[d - 1]?.[slot] as any, next = P[d + 1]?.[slot] as any;
+  const sc = (x: Item) => rec(E, x.id, d) - (ctx.used[x.id] && !has(x, 'basic') ? 1.2 : 0);
+  const notUsed = (x: Item) => !ctx.used[x.id] || has(x, 'basic'); const notPrev = (x: Item) => !prevWk(E, x.id);
+  const ex = (x: Item) => x.id !== exclude;
+  if (slot === 'drink') { const it = lib.drinks.filter(x => lib.enabled(x.id)).map(x => ({ ...x, tags: [] as string[] }));
+    return choose(it, [ex], [x => x.id !== prev && x.id !== next, x => (ctx.used[x.id] || 0) < 2], 6, r, sc)?.id ?? null }
+  if (slot === 'fruit') { const it = lib.fruits.filter(x => lib.enabled(x.id)).map(x => ({ ...x, tags: [] as string[] }));
+    return choose(it, [ex], [x => x.id !== prev && x.id !== next, notUsed], 6, r, sc)?.id ?? null }
+  if (slot === 'bf') { const it = Object.values(L).filter(x => x.type === 'b' && lib.enabled(x.id)); const pb = L[prev], nb = L[next];
+    return choose(it, [ex, x => !has(x, 'tr') || ctx.treats < cap, x => !has(x, 'ck') || ctx.ckBf < 1], [notUsed, x => !(has(x, 'bt') && (has(pb, 'bt') || has(nb, 'bt'))), notPrev], 12, r, sc)?.id ?? null }
+  if (slot === 'snack') { const it = Object.values(L).filter(x => x.type === 's' && lib.enabled(x.id)); const spDay = (st.anchors.sprouts || []).includes(d);
+    const hard = [ex, (x: Dish) => !has(x, 'tr') || ctx.treats < cap, spDay ? (x: Dish) => has(x, 'sp') : (x: Dish) => !has(x, 'sp')];
+    let v = choose(it, hard, [notUsed, x => x.id !== prev && x.id !== next, notPrev], 12, r, sc, x => has(x, 'tr') ? (d === 5 ? 2 : .5) : 1);
+    if (!v && spDay) v = choose(it, [ex, x => !has(x, 'tr') || ctx.treats < cap], [notUsed, notPrev], 12, r, sc); return v?.id ?? null }
+  return fillLunch(d, P, E, ctx, exclude);
+}
+function fillLunch(d: number, P: Plan, E: Env, ctx: ReturnType<typeof countCtx>, exclude: string | null): Lunch | null {
+  const { L, st, r, lib } = E; const cap = st.treatCap ?? 2; const A = st.anchors; const isSat = d === 5; const rd = riceDay(d, st);
+  const aCk = (A.chicken || []).includes(d), aPn = !aCk && (A.paneer || []).includes(d);
+  const prevL = P[d - 1]?.lunch, nextL = P[d + 1]?.lunch; const adjProt = [...lunchProt(L, prevL), ...lunchProt(L, nextL)];
+  const adjPo = [prevL, nextL].some(v => v && v.main && has(L[v.main], 'po'));
+  let items: Dish[];
+  if (isSat) items = Object.values(L).filter(x => x.type === 'w');
+  else if (rd) items = Object.values(L).filter(x => (x.type === 'l' && (x.goes === 'R' || x.goes === 'E')) || (x.type === 'r' && x.goes === 'solo'));
+  else items = Object.values(L).filter(x => x.type === 'l' && ['T', 'E', 'S'].includes(x.goes));
+  items = items.filter(x => lib.enabled(x.id));
+  const prot = (x: Dish) => PROT.some(t => has(x, t));
+  const sc = (x: Dish) => rec(E, x.id, d) - (ctx.used[x.id] ? 1.2 : 0);
+  const base = [(x: Dish) => x.id !== exclude, (x: Dish) => !has(x, 'tr') || ctx.treats < cap, (x: Dish) => !has(x, 'fi') || ctx.fish < 1, (x: Dish) => x.goes !== 'solo' || ctx.solo < 1];
+  const anc = aCk ? (x: Dish) => has(x, 'ck') || (rd && !isSat && !prot(x) && x.type !== 'r') : aPn ? (x: Dish) => has(x, 'pn') : (x: Dish) => !has(x, 'ck') && !has(x, 'pn');
+  const soft = [(x: Dish) => !ctx.used[x.id], (x: Dish) => !x.tags.some(t => PROT.includes(t) && adjProt.includes(t)), (x: Dish) => !(has(x, 'po') && adjPo), (x: Dish) => !prevWk(E, x.id)];
+  const wt = (x: Dish) => (has(x, 'rh') ? 1.3 : 1) * (aCk && !has(x, 'ck') ? .7 : 1) * (x.goes === 'solo' ? .5 : 1);
+  let main = choose(items, [...base, anc], soft, 25, r, sc, wt);
+  if (!main) main = choose(items, [...base, x => !has(x, 'ck') && !has(x, 'pn')], soft, 25, r, sc, wt) || choose(items, [], soft, 25, r, sc, wt);
+  if (!main) return null;
+  const out: Lunch = { main: main.id }; const needCk = aCk && !has(main, 'ck');
+  const isS = main.goes === 'S', solo = main.goes === 'solo'; const useRice = isSat ? riceDay(5, st) : rd;
+  const ex2 = (x: Dish) => !ctx.used[x.id] || has(x, 'basic');
+  if (!isS && !solo) {
+    if (useRice) { const style = has(main, 'sd') ? 'sd' : has(main, 'nd') ? 'nd' : '';
+      const W: Record<string, number> = style === 'sd' ? { r_steamed: 6, r_ghee: .8, r_jeera: .8 } : style === 'nd' ? { r_pulao: 3, r_jeera: 3, r_steamed: 2, r_corn: 1.5, r_methi: 1.5, r_ghee: .5 } : { r_steamed: 4, r_pulao: 1, r_jeera: 1 };
+      const ri = Object.values(L).filter(x => x.type === 'r' && x.goes !== 'solo' && lib.enabled(x.id) && (W[x.id] || x.custom));
+      out.rice = choose(ri, [], [ex2], 10, r, x => rec(E, x.id, d) * .5 + .5, x => W[x.id] || 1)?.id || 'r_steamed' }
+    else { const br = Object.values(L).filter(x => x.type === 'br' && lib.enabled(x.id) && !['br_pav', 'br_dosa', 'br_kayada'].includes(x.id) && !x.chk);
+      const W: Record<string, number> = { br_chap: 6, br_kori: 9, br_aapam: 4, br_poori: 1 };
+      out.bread = choose(br, [x => x.id !== 'br_poori' || (has(main, 'nd') && ctx.treats < cap), x => x.id !== 'br_aapam' || has(main, 'ap'), x => x.id !== 'br_kori' || has(main, 'ck')], [ex2], 10, r, x => rec(E, x.id, d) * .5 + .5, x => W[x.id] || 1)?.id || 'br_chap' }
+  }
+  if (solo || needCk || (useRice && !isS && has(main, 'sd'))) {
+    const sds = Object.values(L).filter(x => x.type === 'sd' && lib.enabled(x.id));
+    const v = choose(sds, [needCk ? x => has(x, 'ck') : x => !has(x, 'ck')], [x => !ctx.used[x.id], x => !prevWk(E, x.id)], 10, r, x => rec(E, x.id, d) - (ctx.used[x.id] ? 1.2 : 0));
+    if (v) out.side = v.id }
+  return out;
+}
+
+/* ---------- nutrition ---------- */
+export interface Totals { p: number; c: number; f: number }
+function nutr(id: string | null | undefined, lib: Library): Totals { if (!id) return { p: 0, c: 0, f: 0 }; const x: any = lib.dishes[id] || lib.fruits.find(o => o.id === id) || lib.drinks.find(o => o.id === id); return x ? { p: +x.p || 0, c: +x.c || 0, f: +x.f || 0 } : { p: 0, c: 0, f: 0 } }
+export function totals(day: Day, lib: Library, s: Settings): Totals {
+  const t = { p: 0, c: 0, f: 0 }; const ds = +s.dinnerShare;
+  for (const k of ['drink', 'bf', 'fruit', 'snack'] as const) { const n = nutr(day[k], lib); t.p += n.p; t.c += n.c; t.f += n.f }
+  const lu = day.lunch || {}; for (const k of ['main', 'rice', 'bread', 'side'] as const) { const n = nutr(lu[k], lib); t.p += n.p * (1 + ds); t.c += n.c * (1 + ds); t.f += n.f * (1 + ds) }
+  return t;
+}
+export function flags(t: Totals, s: Settings) { const T = s.targets, o: string[] = []; if (t.p < .85 * T.protein) o.push('Low protein'); if (t.f < .8 * T.fibre) o.push('Low fibre'); if (t.c > 1.25 * T.carbs) o.push('Carb-heavy'); return o }
+function bad(t: Totals, s: Settings) { const T = s.targets; return 3 * (Math.max(0, .85 * T.protein - t.p) / T.protein + Math.max(0, .8 * T.fibre - t.f) / T.fibre + Math.max(0, t.c - 1.25 * T.carbs) / T.carbs) + .3 * (Math.max(0, T.protein - t.p) / T.protein + Math.max(0, T.fibre - t.f) / T.fibre) }
+function nudge(P: Plan, locks: string[], E: Env) {
+  const { L, st, lib } = E;
+  for (let d = 0; d < 6; d++) { const t0 = totals(P[d], lib, st); if (!flags(t0, st).length) continue; let best: [Slot, string] | null = null, bb = bad(t0, st);
+    for (const slot of ['fruit', 'drink', 'snack'] as Slot[]) { if (locks.includes(d + '.' + slot)) continue; if (slot === 'snack' && (st.anchors.sprouts || []).includes(d)) continue;
+      const ctx = countCtx(P, d, slot, L); const prev = P[d - 1]?.[slot], next = P[d + 1]?.[slot];
+      const list: Item[] = slot === 'fruit' ? lib.fruits as any : slot === 'drink' ? lib.drinks as any : Object.values(L).filter(x => x.type === 's' && !has(x, 'sp'));
+      for (const x of list) { if (!lib.enabled(x.id) || x.id === P[d][slot] || x.id === prev || x.id === next) continue;
+        if (slot !== 'drink' && ctx.used[x.id]) continue; if (slot === 'drink' && (ctx.used[x.id] || 0) >= 2) continue;
+        if (slot === 'snack' && ((has(x, 'tr') && ctx.treats >= (st.treatCap ?? 2)) || prevWk(E, x.id))) continue;
+        const b = bad(totals({ ...P[d], [slot]: x.id }, lib, st), st); if (b < bb - .04) { bb = b; best = [slot, x.id] } } }
+    if (best) (P[d] as any)[best[0]] = best[1] }
+}
+
+/** Build a week. Locked slots are copied from prevPlan. */
+export function generate(inp: PlanInput, regen = 0, locks: string[] = [], prevPlan: Plan | null = null): Plan {
+  const E = makeEnv(inp, String(regen)); const P: Plan = Array.from({ length: 6 }, () => ({}));
+  for (const k of locks) { const [d, s] = k.split('.'); const v = prevPlan?.[+d]?.[s as Slot]; if (v) (P[+d] as any)[s] = clone(v) }
+  for (let d = 0; d < 6; d++) for (const s of ['lunch', 'snack', 'bf', 'drink', 'fruit'] as Slot[]) { if (P[d][s]) continue; (P[d] as any)[s] = fill(s, d, P, E, null) }
+  nudge(P, locks, E); return P;
+}
+/** Replace one slot with a different valid choice. Returns null if nothing else fits. */
+export function swapSlot(inp: PlanInput, plan: Plan, d: number, slot: Slot, nonce: string): Plan | null {
+  const E = makeEnv(inp, `s${d}.${slot}.${nonce}`); const P = clone(plan); const cur: any = P[d][slot];
+  const exclude = slot === 'lunch' ? cur?.main : cur; (P[d] as any)[slot] = null; const v = fill(slot, d, P, E, exclude);
+  if (v == null || (slot === 'lunch' ? v.main === cur?.main : v === cur)) return null; (P[d] as any)[slot] = v; return P;
+}
+
+/* ---------- shopping & prep ---------- */
+export const PANTRY = ['salt', 'oil', 'turmeric', 'chilli powder', 'cooking oil'];
+export const CATEGORIES = [['veg', 'Vegetables and greens'], ['fruit', 'Fruit'], ['meat', 'Meat and fish'], ['dairy', 'Dairy and eggs'], ['dal', 'Dals and pulses'], ['grain', 'Grains, flours and bakery'], ['nuts', 'Coconut, nuts and seeds'], ['spice', 'Spices, sauces and pantry']] as const;
+const CATW: Record<string, string> = {
+  veg: 'onion,tomato,potato,capsicum,carrot,green peas,beans,french beans,okra,cauliflower,ginger,garlic,green chilli,coriander leaves,curry leaves,mint leaves,methi leaves,moringa leaves,spring onion,lettuce,lemon,colocasia,bottle gourd,raw mango,drumstick,mixed vegetables,raw banana,beetroot,chow chow,raw jackfruit,ivy gourd,raw papaya,jackfruit,tapioca,sweet corn,spinach,cabbage,cucumber,mushroom',
+  fruit: 'ripe banana,tender coconut,apple,orange,guava,papaya,pomegranate,sapota,watermelon,banana,mango,grapes', meat: 'chicken,fish,mutton,prawn', dairy: 'eggs,milk,curd,paneer,cheese,butter,ghee,cream,mayonnaise',
+  dal: 'urad dal,whole urad dal,moong dal,toor dal,chana dal,kala chana,kabuli chana,rajma,green gram,besan,soya chunks',
+  grain: 'rice,rice flour,wheat flour,rava,poha,vermicelli,broken wheat,oats,sliced bread,pav,burger buns,pizza base,maida,corn flour,bread crumbs,instant noodles,puffed rice,corn flakes,kori roti wafers,pani puri shells,papdi,popcorn kernels,beaten rice,idli rice,basmati rice,raw rice',
+  nuts: 'coconut,peanuts,cashews,chia seeds,makhana,almonds' };
+const CATM = Object.entries(CATW).flatMap(([k, v]) => v.split(',').map(p => [p, k] as [string, string])).sort((a, b) => b[0].length - a[0].length);
+export function category(n: string) { n = n.toLowerCase().trim(); for (const [p, k] of CATM) if (n === p || n === p + 's') return k; for (const [p, k] of CATM) if (n.endsWith(' ' + p) || n.startsWith(p + ' ')) return k; return 'spice' }
+export interface ShopItem { key: string; n: string; u: string; q: number; cat: string; from: string[] }
+export const portions = (s: Settings) => s.diners.reduce((a, d) => a + (+d.w || 0), 0);
+export const childWeight = (s: Settings) => s.diners.filter(d => +d.age < 12).reduce((a, d) => a + (+d.w || 0), 0);
+export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {}, offset = 0): ShopItem[] {
+  const P0 = portions(s), ds = +s.dinnerShare, at = (d: number, k: string) => Math.max(0, P0 - (skips[(d + offset) + '.' + k] || 0)); let P = P0; const m: Record<string, { n: string; u: string; q: number; cat: string; from: Set<string> }> = {};
+  const add = (i: Ingredient, k: number, from: string | null) => { if (PANTRY.includes(i.n.toLowerCase())) return; let u: string = i.u, q = i.q * k; if (u === 'tbsp') { u = 'tsp'; q *= 3 } const key = i.n.toLowerCase() + '|' + u;
+    (m[key] ??= { n: i.n, u, q: 0, cat: category(i.n), from: new Set() }).q += q; if (from) m[key].from.add(from) };
+  const addDish = (id: string | null | undefined, k: number) => { const x = id ? lib.dishes[id] : null; if (!x) return; x.ing.forEach(i => add(i, k, x.name)); for (const c of x.chut || []) { const y = lib.dishes[c]; y?.ing.forEach(i => add(i, P * .5, y.name)) } };
+  plan.forEach((day, d) => { if (!day) return; P = at(d, 'bf'); addDish(day.bf, P); P = at(d, 'snack'); addDish(day.snack, P); const lu = day.lunch || {};
+    P = at(d, 'lunch'); const lk = at(d, 'lunch') + ds * at(d, 'dinner'); for (const k of ['main', 'rice', 'bread', 'side'] as const) addDish(lu[k], lk);
+    P = at(d, 'fruit'); const f = lib.fruits.find(o => o.id === day.fruit); if (f) add({ n: f.name, q: f.q, u: f.u }, P, null);
+    P = at(d, 'drink'); const dr = lib.drinks.find(o => o.id === day.drink); if (dr) dr.ing.forEach(i => add(i, dr.kid ? P : Math.max(0, P - childWeight(s)), dr.name)) });
+  return Object.entries(m).filter(([, x]) => x.q > 0).map(([key, x]) => ({ key, n: x.n, u: x.u, q: x.q, cat: x.cat, from: [...x.from] }));
+}
+/** Ingredients one day of the plan uses (for taking stock out of the pantry when it is cooked). */
+export function dayNeeds(plan: Plan, d: number, lib: Library, s: Settings, skips: Skips = {}): ShopItem[] { return shopping([plan[d]], lib, s, skips, d) }
+export interface PantryItem { name: string; unit: string; qty: number }
+const unitKey = (u: string) => (u === 'tbsp' ? 'tsp' : u);
+/** Take what the pantry already holds off the shopping list. `stock` is how much came from the pantry. */
+export function applyPantry(items: ShopItem[], pantry: PantryItem[]): (ShopItem & { stock: number; need: number })[] {
+  const left: Record<string, number> = {}; for (const p of pantry) { const k = p.name.toLowerCase().trim() + '|' + unitKey(p.unit); left[k] = (left[k] || 0) + (+p.qty || 0) * (p.unit === 'tbsp' ? 3 : 1) }
+  return items.map(i => { const k = i.n.toLowerCase().trim() + '|' + i.u; const stock = Math.min(i.q, left[k] || 0); if (stock) left[k] -= stock; return { ...i, stock, need: Math.max(0, i.q - stock) } });
+}
+/** Expand per-person skips into the portion weight skipped per day and slot. */
+export function skipWeights(rows: { day: number; slot: string; w: number }[]): Skips {
+  const out: Skips = {}; const all = ['drink', 'bf', 'fruit', 'lunch', 'snack', 'dinner'];
+  for (const r of rows) for (const k of r.slot === 'all' ? all : [r.slot]) out[r.day + '.' + k] = (out[r.day + '.' + k] || 0) + r.w;
+  return out;
+}
+export function qty(q: number, u: string) {
+  if (u === 'pc') { const n = Math.ceil(q - 1e-9); return n + (n === 1 ? ' pc' : ' pcs') }
+  if (u === 'g') { if (q >= 1000) return (Math.round(q / 100) / 10) + ' kg'; const s = q < 50 ? 5 : 10; return Math.max(s, Math.round(q / s) * s) + ' g' }
+  if (u === 'ml') { if (q >= 1000) return (Math.round(q / 100) / 10) + ' l'; return Math.max(10, Math.round(q / 10) * 10) + ' ml' }
+  if (u === 'tsp') { if (q >= 3) return (Math.round(q / 3 * 2) / 2) + ' tbsp'; return (Math.round(q * 4) / 4) + ' tsp' }
+  return q + ' ' + u;
+}
+export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export interface PrepList { sun: { t: string; from: string[] }[]; eve: { lab: string; d: number; items: { t: string; from: string[] }[] }[]; gen: [string, string][] }
+export function prep(plan: Plan, lib: Library, s: Settings): PrepList {
+  const L = lib.dishes, sun: Record<string, Set<string>> = {}, eve: Record<string, { d: number; items: Record<string, Set<string>> }> = {};
+  plan.forEach((day, d) => { const ids = [day.bf, day.snack, ...(['main', 'rice', 'bread', 'side'] as const).map(k => day.lunch?.[k])].filter(Boolean) as string[];
+    for (const id of ids) { const x = L[id]; if (!x) continue; for (const p of x.prep || []) {
+      if (p.k === 'S') (sun[p.t] ??= new Set()).add(x.name);
+      else { const lab = (d === 0 ? 'Sunday' : DAY_NAMES[d - 1]) + ' evening, for ' + DAY_NAMES[d]; const g = (eve[lab] ??= { d, items: {} }); (g.items[p.t] ??= new Set()).add(x.name) } } } });
+  const items = shopping(plan, lib, s), hasI = (n: string) => items.some(i => i.n.toLowerCase().includes(n)), gen: [string, string][] = [];
+  const ckDays = plan.map((day, d) => dayIds(day).some(id => has(L[id], 'ck')) ? DAY_NAMES[d].slice(0, 3) : null).filter(Boolean);
+  if (ckDays.length) gen.push(['Portion the chicken by cooking day', ckDays.join(', ')]);
+  if (hasI('coconut')) gen.push(['Grate the coconut and freeze in daily portions', '']);
+  if (hasI('ginger') && hasI('garlic')) gen.push(['Make ginger-garlic paste for the week', '']);
+  const ch = [...new Set(plan.flatMap(day => [day.bf, day.snack, day.lunch?.main].flatMap(id => (id && L[id]?.chut) || [])))].map(id => L[id]?.name).filter(Boolean);
+  if (ch.length) gen.push(["Make the week's chutneys", ch.join(', ')]);
+  if (hasI('onion')) gen.push(['Peel onions for the week', '']);
+  if (['coriander leaves', 'mint leaves', 'curry leaves', 'methi leaves', 'moringa leaves'].some(hasI)) gen.push(['Wash, dry and store the greens', '']);
+  return { sun: Object.entries(sun).map(([t, f]) => ({ t, from: [...f] })), eve: Object.entries(eve).sort((a, b) => a[1].d - b[1].d).map(([lab, g]) => ({ lab, d: g.d, items: Object.entries(g.items).map(([t, f]) => ({ t, from: [...f] })) })), gen };
+}
+
+/** Week summary for the glance row. */
+export function summary(plan: Plan, lib: Library, s: Settings) {
+  const L = lib.dishes; const cnt = (f: (d: Day) => boolean) => plan.filter(f).length;
+  return {
+    chicken: cnt(d => lunchProt(L, d.lunch).includes('ck')), paneer: cnt(d => lunchProt(L, d.lunch).includes('pn')), sprouts: cnt(d => has(L[d.snack || ''], 'sp')),
+    iron: cnt(d => dayIds(d).some(id => has(L[id], 'ir'))), calcium: cnt(d => dayIds(d).some(id => has(L[id], 'ca')) || d.drink === 'dr_butter'),
+    onTarget: plan.filter(d => !flags(totals(d, lib, s), s).length).length
+  };
+}
+export const isTreat = (d?: Dish) => has(d, 'tr');
+export { has as hasTag, lunchProt };

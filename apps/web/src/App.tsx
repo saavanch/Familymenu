@@ -1,0 +1,82 @@
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { planningWeek } from '@family-menu/planner';
+import { supabase } from './lib/supabase';
+import { useFamily, useSyncState, type FamilyData, type Membership } from './lib/data';
+import { Icon, Ready, useToast } from './lib/ui';
+import { SignIn } from './pages/SignIn';
+import { Onboard } from './pages/Onboard';
+import { WeekView } from './pages/Week';
+import { ShopView } from './pages/Shop';
+import { PrepView } from './pages/Prep';
+import { LibraryView } from './pages/Library';
+import { SettingsView } from './pages/Settings';
+import { PantryView } from './pages/Pantry';
+import { AdminView } from './pages/Admin';
+
+export interface Ctx { session: Session; uid: string; fid: string; family: Membership['families']; role: 'admin' | 'user'; admin: boolean; primary: boolean; fd: FamilyData;
+  ws: string; setWs: (w: string) => void; go: (v: View) => void; memberships: Membership[]; switchFamily: (id: string) => void; preview: boolean; setPreview: (b: boolean) => void }
+const AppCtx = createContext<Ctx>(null as any);
+export const useApp = () => useContext(AppCtx);
+export type View = 'week' | 'shop' | 'pantry' | 'prep' | 'library' | 'settings' | 'admin';
+const TABS: [View, string, string][] = [['week', 'Week', 'cal'], ['shop', 'Shopping', 'cart'], ['pantry', 'Pantry', 'box'], ['prep', 'Prep', 'prep'], ['library', 'Recipes', 'book'], ['settings', 'Settings', 'gear']];
+
+export default function App() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const p = new URLSearchParams(location.search);
+    if (p.get('token') && location.pathname.includes('/invite')) sessionStorage.setItem('familymenu.invite', p.get('token')!);
+    if (p.get('ref')) localStorage.setItem('familymenu.ref', p.get('ref')!);
+    return () => data.subscription.unsubscribe();
+  }, []);
+  if (session === undefined) return null;
+  if (!session) return <><Ready /><SignIn /></>;
+  return <Signed session={session} />;
+}
+
+function Signed({ session }: { session: Session }) {
+  const toast = useToast(); const qc = useQueryClient(); const uid = session.user.id;
+  const mq = useQuery({ queryKey: ['memberships', uid], queryFn: async () => {
+    const { data, error } = await supabase.from('memberships').select('family_id,role,families(*)').eq('user_id', uid).eq('status', 'active'); if (error) throw error; return data as unknown as Membership[] } });
+  const [fid, setFid] = useState<string | null>(() => localStorage.getItem('familymenu.family'));
+  // accept a pending invite once signed in
+  useEffect(() => {
+    const t = sessionStorage.getItem('familymenu.invite'); if (!t) return; sessionStorage.removeItem('familymenu.invite');
+    supabase.rpc('accept_invite', { p_token: t }).then(({ data, error }) => {
+      history.replaceState(null, '', import.meta.env.BASE_URL);
+      if (error) toast(error.message.replace(/^.*?: /, '')); else { localStorage.setItem('familymenu.family', data as string); setFid(data as string); qc.invalidateQueries({ queryKey: ['memberships', uid] }); toast('You have joined the family') }
+    });
+  }, []);
+  const ms = mq.data || [];
+  const active = ms.find(m => m.family_id === fid) || ms[0];
+  if (mq.isLoading) return null;
+  if (!active) return <><Ready /><Onboard onDone={id => { localStorage.setItem('familymenu.family', id); setFid(id); qc.invalidateQueries({ queryKey: ['memberships', uid] }) }} /></>;
+  return <FamilyShell key={active.family_id} session={session} m={active} memberships={ms} switchFamily={id => { localStorage.setItem('familymenu.family', id); setFid(id) }} />;
+}
+
+function FamilyShell({ session, m, memberships, switchFamily }: { session: Session; m: Membership; memberships: Membership[]; switchFamily: (id: string) => void }) {
+  const fq = useFamily(m.family_id); const sync = useSyncState();
+  const [view, setView] = useState<View>(() => (location.hash.slice(1) as View) || 'week');
+  const [ws, setWs] = useState(planningWeek()); const [preview, setPreview] = useState(false);
+  useEffect(() => { const h = () => setView((location.hash.slice(1) as View) || 'week'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h) }, []);
+  const go = (v: View) => { location.hash = v === 'week' ? '' : v; setView(v); scrollTo({ top: 0, behavior: 'smooth' }) };
+  const admin = m.role === 'admin' && !preview; const primary = m.families.primary_admin_id === session.user.id;
+  const ctx = useMemo(() => fq.data ? { session, uid: session.user.id, fid: m.family_id, family: m.families, role: m.role, admin, primary, fd: fq.data, ws, setWs, go, memberships, switchFamily, preview, setPreview } : null,
+    [fq.data, ws, admin, preview, memberships]);
+  return <>
+    <header className="top"><div>
+      <div className="brand"><span className="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 11h16a8 8 0 0 1-16 0z" /><path d="M8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5" /></svg></span>
+        {memberships.length > 1 ? <select className="famsw" aria-label="Active family" value={m.family_id} onChange={e => switchFamily(e.target.value)}>{memberships.map(x => <option key={x.family_id} value={x.family_id}>{x.families.name}</option>)}</select> : <span>{m.families.name}</span>}</div>
+      <span className="pill role">{preview ? 'Previewing as User' : admin ? (primary ? 'Primary admin' : 'Admin') : 'User'}</span>
+      <span className={'pill' + (sync === 'Offline' ? ' off' : sync === 'Saving' ? ' saving' : '')}><i /><span>{sync}</span></span>
+      <nav className="tabs" aria-label="Sections">{[...TABS, ...(fq.data?.superAdmin ? [['admin', 'Admin', 'shield'] as [View, string, string]] : [])].map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>
+    </div></header>
+    <main>{!ctx ? (fq.error ? <><Ready /><p className="note">Could not load your family. {String((fq.error as any).message || '')}</p></> : null) :
+      <AppCtx.Provider value={ctx as Ctx}><Ready /><div className="view enter" key={view}>
+        {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : <SettingsView />}
+      </div></AppCtx.Provider>}</main>
+  </>;
+}
