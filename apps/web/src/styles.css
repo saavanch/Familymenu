@@ -587,3 +587,10 @@ button:active{transform:scale(.97)}
 .fixprev.ok{background:#d9f2e3;color:#14532d}.fixprev b{font-size:15px}
 .fixacts{display:grid;grid-template-columns:1fr 2fr;gap:10px}.fixacts .btn{justify-content:center;min-height:52px}
 .warnline{color:#8c1d18;font-weight:600}
+/* panels made today: proper inner margins on every screen size */
+.itemsheet .in,.addsheet .in{padding:8px 22px 18px}
+.itemsheet .sh-top.plain,.addsheet .sh-top.plain{padding:22px 76px 8px 22px;background:none;display:flex;align-items:center;gap:14px}
+.addsheet .sh-top.plain h2,.itemsheet .sh-top.plain h2{font-size:24px;line-height:1.2;margin:0}
+.bigq-label{margin-top:16px}
+.bigq{max-width:420px}
+@media(max-width:400px){.itemsheet .in,.addsheet .in{padding:6px 16px 16px}.stepb{width:54px}.bigq input{font-size:30px}}
