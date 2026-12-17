@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CATEGORIES, category, pieceG } from '@family-menu/planner';
+import { CATEGORIES, category, pieceG, qty } from '@family-menu/planner';
 import { ingPic } from '../lib/pic';
 import { useApp } from '../App';
 import { supabase } from '../lib/supabase';
 import type { FamilyData, PantryRow } from '../lib/data';
-import { Art, Icon, useToast } from '../lib/ui';
+import { Art, CloseBtn, Icon, useSheet, useToast } from '../lib/ui';
 
 const UNITS: [PantryRow['unit'], string][] = [['g', 'g'], ['ml', 'ml'], ['pc', 'pcs'], ['tsp', 'tsp']];
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -82,69 +82,76 @@ export async function takeStock(fid: string, uid: string, items: { n: string; u:
 }
 
 export function PantryView() {
-  const { fd, fid, uid } = useApp(); const toast = useToast(); const qc = useQueryClient();
-  const [f, setF] = useState({ name: '', qty: '', unit: 'g' as PantryRow['unit'] }); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);
-  const names = useMemo(() => ingredientNames(fd), [fd]);
+  const { fd, fid, uid } = useApp(); const toast = useToast(); const qc = useQueryClient(); const { open } = useSheet(); const [q, setQ] = useState('');
   const list = fd.pantry.filter(p => !q.trim() || p.name.includes(q.trim().toLowerCase()));
-  const low = fd.pantry.filter(p => p.low_at > 0 && p.qty <= p.low_at);
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault(); const n = f.name.trim().toLowerCase(); const v = +f.qty; if (!n || !(v >= 0)) return toast('Enter a name and an amount');
-    setBusy(true); try { await addStock(fid, uid, fd, [{ n, u: f.unit, q: v }]); setF({ name: '', qty: '', unit: f.unit }); await refresh(qc, fid); toast('Added to the pantry') }
-    catch (err) { toast((err as Error).message) } finally { setBusy(false) }
-  }
-  async function update(p: PantryRow, patch: Partial<PantryRow>) {
-    qc.setQueryData(['family', fid], (raw: any) => raw ? { ...raw, pantry: raw.pantry.map((r: PantryRow) => r.id === p.id ? { ...r, ...patch } : r) } : raw);
-    const { error } = await supabase.from('pantry_items').update({ ...patch, updated_by: uid }).eq('id', p.id); if (error) return toast(error.message); refresh(qc, fid);
-  }
-  async function remove(p: PantryRow) { const { error } = await supabase.from('pantry_items').delete().eq('id', p.id); if (error) return toast(error.message); refresh(qc, fid); toast('Removed ' + p.name) }
-
-  const Row = ({ p }: { p: PantryRow }) => <div className={'row prow' + (p.low_at > 0 && p.qty <= p.low_at ? ' low' : '')}>
-    <Art svg={ingPic(p.name, fd)} /><span className="nm">{cap(p.name)}<small>{p.low_at > 0 && p.qty <= p.low_at ? 'Running low' : 'Tap the amount to change it'}</small></span>
-    <label className="pq"><input aria-label={'Amount of ' + p.name} type="number" min="0" step="any" inputMode="decimal" defaultValue={p.qty} key={p.qty}
-      onBlur={e => { const v = +e.target.value; if (v >= 0 && v !== p.qty) update(p, { qty: v }) }} /><UnitSwitch name={p.name} unit={p.unit} onPick={u => { const g = pieceG(p.name)!;
-        const qv = u === 'pc' ? Math.round(p.qty / g * 10) / 10 : Math.round(p.qty * g); update(p, { unit: u, qty: qv, low_at: p.low_at ? (u === 'pc' ? Math.round(p.low_at / g * 10) / 10 : Math.round(p.low_at * g)) : 0 }); savePref(fid, p.name, u, qc) }} /></label>
-    <label className="pq lowq" title="Warn me when it drops to"><input aria-label={'Warn when ' + p.name + ' drops to'} type="number" min="0" step="any" inputMode="decimal" placeholder="Low at" defaultValue={p.low_at || ''} key={'l' + p.low_at}
-      onBlur={e => { const v = +e.target.value || 0; if (v >= 0 && v !== p.low_at) update(p, { low_at: v }) }} /><Icon n="bell" /></label>
-    <button className="ib" aria-label={'Remove ' + p.name} onClick={() => remove(p)}><Icon n="trash" /></button></div>;
-
+  const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(isLow);
+  const show = (p: PantryRow) => qty(p.qty, p.unit);
+  const addSheet = (el: Element) => open(<AddItemsSheet title="Add to the pantry" intro="Search for what you have at home and tap Add. Add as many as you like."
+    already={n => fd.pantry.some(p => p.name === n)} onAdd={async (n, u, qn) => { try { await addStock(fid, uid, fd, [{ n, u, q: qn }]); await refresh(qc, fid); toast(`${cap(n)} added (${packLabel(qn, u)})`) } catch (e) { toast('Could not add: ' + (e as Error).message); throw e } }} />, el);
   return <>
-    <div className="ph"><div><h1>Pantry</h1><p>What you have at home. Cooking a day takes its ingredients out, and the shopping list only asks for what is missing.</p></div></div>
-    <form className="card padd" onSubmit={add}>
-      <div className="f"><label htmlFor="pnName">Item</label><input id="pnName" list="pn-names" placeholder="rice, toor dal, eggs…" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} maxLength={60} autoComplete="off" /></div>
-      <datalist id="pn-names">{names.map(n => <option key={n} value={n} />)}</datalist>
-      <div className="f"><label htmlFor="pnQty">Amount</label><input id="pnQty" type="number" min="0" step="any" inputMode="decimal" value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} /></div>
-      <div className="f"><label htmlFor="pnUnit">Unit</label><select id="pnUnit" value={f.unit} onChange={e => setF({ ...f, unit: e.target.value as PantryRow['unit'] })}>{UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-      <button className="btn p" disabled={busy}><Icon n="plus" />Add</button>
-    </form>
-    <IngredientPicker />
-    {!!low.length && <div className="banner"><Icon n="bell" /><span>Running low: {low.map(p => p.name).join(', ')}</span></div>}
-    {fd.pantry.length > 8 && <label className="search" style={{ marginBottom: 14 }}><Icon n="search" /><input type="search" placeholder="Find an item" value={q} onChange={e => setQ(e.target.value)} /></label>}
-    <div className="cols">{CATEGORIES.map(([k, l], gi) => { const g = list.filter(p => category(p.name) === k); if (!g.length) return null;
-      return <section key={k} className="grp" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>{g.map(p => <Row key={p.id} p={p} />)}</section> })}
-      {!fd.pantry.length && <div className="empty">Nothing in the pantry yet. Add what you have, or tick items on the shopping list and put them in the pantry after you shop.</div>}</div>
+    <div className="ph"><div><h1>Pantry</h1><p>What you have at home. When you mark a day as cooked, its ingredients come out of here, and the shopping list only asks for what's missing.</p></div>
+      <div className="acts"><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div></div>
+    {!!low.length && <div className="banner"><Icon n="bell" /><span><b>Running low:</b> {low.map(p => p.name).join(', ')}</span></div>}
+    {fd.pantry.length > 8 && <label className="search" style={{ marginBottom: 14 }}><Icon n="search" /><input type="search" placeholder="Find something in your pantry" value={q} onChange={e => setQ(e.target.value)} /></label>}
+    <div className="cols">{CATEGORIES.map(([k, l], gi) => { const g = list.filter(p => category(p.name) === k).sort((a, b) => a.name.localeCompare(b.name)); if (!g.length) return null;
+      return <section key={k} className="grp plist" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>
+        {g.map(p => <button key={p.id} className={'row prow2' + (isLow(p) ? ' low' : '')} onClick={e => open(<PantryItemSheet p={p} />, e.currentTarget)} aria-label={`${cap(p.name)}, ${show(p)}${isLow(p) ? ', running low' : ''}. Open to change`}>
+          <Art svg={ingPic(p.name, fd)} /><span className="nm">{cap(p.name)}{isLow(p) && <small className="lowtag"><Icon n="bell" />Running low</small>}</span><span className="q">{show(p)}</span><Icon n="right" /></button>)}</section> })}
+      {!fd.pantry.length && <div className="empty"><p>Your pantry is empty.</p><p>Add what you have at home, or swipe items right on the shopping list after you shop.</p><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div>}</div>
   </>;
 }
 
-/** Search every ingredient from the recipes and add it with its usual pack size (editable). */
-function IngredientPicker() {
-  const { fd, fid, uid } = useApp(); const toast = useToast(); const qc = useQueryClient(); const [q, setQ] = useState(''); const [cat, setCat] = useState('all'); const [amt, setAmt] = useState<Record<string, string>>({});
+/** One pantry item, in a big clear panel: how much is at home, and when to remind you to buy more. */
+function PantryItemSheet({ p }: { p: PantryRow }) {
+  const { fd, fid, uid } = useApp(); const { close } = useSheet(); const toast = useToast(); const qc = useQueryClient(); const g = pieceG(p.name);
+  const [u, setU] = useState<PantryRow['unit']>(p.unit); const [v, setV] = useState(String(p.qty)); const [low, setLow] = useState(p.low_at ? String(p.low_at) : ''); const [sure, setSure] = useState(false);
+  const conv = (x: number, from: string, to: string) => from === to || !g ? x : to === 'pc' ? Math.round(x / g * 10) / 10 : Math.round(x * g);
+  const step = u === 'pc' ? 1 : u === 'tsp' ? 5 : (+v >= 1000 ? 250 : 50);
+  const ul = u === 'pc' ? 'pieces' : u === 'g' ? 'grams' : u === 'tsp' ? 'teaspoons' : 'ml';
+  const pick = (nu: 'g' | 'pc') => { if (nu === u) return; setV(String(conv(+v || 0, u, nu))); if (low) setLow(String(conv(+low, u, nu))); setU(nu); savePref(fid, p.name, nu, qc) };
+  async function save() { const n = +v; if (!(n >= 0)) return toast('Enter how much you have');
+    const patch = { qty: n, unit: u, low_at: +low > 0 ? +low : 0, updated_by: uid };
+    qc.setQueryData(['family', fid], (raw: any) => raw ? { ...raw, pantry: raw.pantry.map((r: PantryRow) => r.id === p.id ? { ...r, ...patch } : r) } : raw); close();
+    const { error } = await supabase.from('pantry_items').update(patch).eq('id', p.id); if (error) toast('Could not save: ' + error.message); else toast(cap(p.name) + ' updated'); refresh(qc, fid) }
+  async function del() { if (!sure) return setSure(true); close(); const { error } = await supabase.from('pantry_items').delete().eq('id', p.id); if (error) return toast(error.message); refresh(qc, fid); toast(cap(p.name) + ' taken out of the pantry') }
+  return <div className="itemsheet"><div className="sh-top plain"><CloseBtn /><Art svg={ingPic(p.name, fd)} /><h2>{cap(p.name)}</h2></div>
+    <div className="in">
+      <label className="bigq-label" htmlFor="pq-big">How much is at home</label>
+      <div className="bigq"><button type="button" className="stepb" aria-label="Less" onClick={() => setV(String(Math.max(0, Math.round(((+v || 0) - step) * 10) / 10)))}>−</button>
+        <input id="pq-big" type="number" inputMode="decimal" min="0" step="any" value={v} onChange={e => setV(e.target.value)} />
+        <button type="button" className="stepb" aria-label="More" onClick={() => setV(String(Math.round(((+v || 0) + step) * 10) / 10))}>+</button></div>
+      <div className="bigunit">{g && (u === 'g' || u === 'pc') ? <div className="seg big" role="group" aria-label="Unit">{(['pc', 'g'] as const).map(k => <button key={k} aria-pressed={u === k} onClick={() => pick(k)}>{k === 'pc' ? 'Pieces' : 'Grams'}</button>)}</div> : <span className="unitname">{ul}</span>}
+        {g && <small>One piece is about {g} g</small>}</div>
+      <div className="remind"><h3><Icon n="bell" />Remind me when it runs low</h3>
+        <p>When you have this much or less, it shows under <b>Running low</b> at the top of your pantry, so you remember to buy more.</p>
+        <div className="custom-row"><label className="pq"><input type="number" min="0" step="any" inputMode="decimal" placeholder="e.g. 200" value={low} onChange={e => setLow(e.target.value)} aria-label={'Remind me at this amount, in ' + ul} /><span>{ul}</span></label>
+          {low && <button className="lnk" onClick={() => setLow('')}>No reminder</button>}</div></div>
+      <div className="sh-acts col"><button className="btn p big" onClick={save}>Save</button>
+        <button className="btn g" onClick={del}><Icon n="trash" />{sure ? 'Tap again to take it out' : 'Take out of the pantry'}</button></div>
+    </div></div>;
+}
+
+/** A big, searchable "add" panel used by the pantry and the shopping list. Tap Add on as many items as you like. */
+export function AddItemsSheet({ title, intro, onAdd, already }: { title: string; intro: string; onAdd: (n: string, u: PantryRow['unit'], q: number) => Promise<void>; already: (n: string) => boolean }) {
+  const { fd } = useApp(); const [q, setQ] = useState(''); const [cat, setCat] = useState('all'); const [busy, setBusy] = useState(''); const [added, setAdded] = useState<string[]>([]);
+  const [custom, setCustom] = useState({ qty: '', unit: 'g' as PantryRow['unit'] });
   const list = useMemo(() => ingredientUnits(fd).map(x => { const w = prefUnit(fd, x.n); return pieceG(x.n) && (w === 'g' || w === 'pc') && (x.u === 'g' || x.u === 'pc') ? { ...x, u: w as PantryRow['unit'] } : x }), [fd]);
-  const have = new Set(fd.pantry.map(p => p.name.toLowerCase() + '|' + p.unit));
-  const shown = list.filter(x => (!q.trim() || x.n.includes(q.trim().toLowerCase())) && (cat === 'all' || category(x.n) === cat)).slice(0, q.trim() ? 60 : 24);
-  async function add(n: string, u: PantryRow['unit']) {
-    const typed = amt[n] != null && amt[n] !== '' ? +amt[n] : null;
-    const q = typed == null ? packSize(n, u) : u === 'tsp' ? typed / G_PER_TSP : typed;   // spices are typed in grams, stored in teaspoons
-    if (!(q > 0)) return toast('Enter an amount');
-    try { await addStock(fid, uid, fd, [{ n, u, q }]); await qc.invalidateQueries({ queryKey: ['family', fid] }); setAmt({ ...amt, [n]: '' }); toast(`Added ${n} (${packLabel(q, u)})`) }
-    catch (e) { toast((e as Error).message) }
-  }
-  return <section className="card picker"><h2>Add from your recipes</h2><p>Every ingredient your recipes use. Tap Add for the usual pack size, or type your own amount first.</p>
-    <div className="pk-top"><label className="search"><Icon n="search" /><input type="search" placeholder="Search rice, toor dal, cardamom…" value={q} onChange={e => setQ(e.target.value)} /></label></div>
-    <div className="filters" role="group" aria-label="Filter by aisle">{[['all', 'All'], ...CATEGORIES].map(([k, l]) => <button key={k} aria-pressed={cat === k} onClick={() => setCat(k)}>{l}</button>)}</div>
-    <div className="pk-list">{shown.map(x => { const def = packSize(x.n, x.u); const unitLabel = x.u === 'tsp' ? 'g' : x.u === 'pc' ? 'pcs' : x.u; const inP = have.has(x.n + '|' + x.u);
-      return <div key={x.n + x.u} className={'pk' + (inP ? ' in' : '')}><Art svg={ingPic(x.n, fd)} /><span className="nm">{cap(x.n)}{inP && <small>In pantry</small>}</span>
-        <label className="pq"><input aria-label={'Amount of ' + x.n} type="number" min="0" step="any" inputMode="decimal" placeholder={String(x.u === 'tsp' ? Math.round(def * G_PER_TSP) : def)} value={amt[x.n] ?? ''} onChange={e => setAmt({ ...amt, [x.n]: e.target.value })} />{pieceG(x.n) && (x.u === 'g' || x.u === 'pc') ? <UnitSwitch name={x.n} unit={x.u} onPick={u => { setAmt({ ...amt, [x.n]: '' }); savePref(fid, x.n, u, qc) }} /> : <span>{unitLabel}</span>}</label>
-        <button className="btn sm p" onClick={() => add(x.n, x.u)}><Icon n="plus" />Add</button></div> })}
-      {!shown.length && <p className="note">No ingredient matches. Use the box above to add anything else.</p>}</div></section>;
+  const t = q.trim().toLowerCase();
+  const shown = list.filter(x => (!t || x.n.includes(t)) && (cat === 'all' || category(x.n) === cat)).slice(0, t ? 40 : 30);
+  const exact = list.some(x => x.n === t);
+  const add = async (n: string, u: PantryRow['unit'], qn: number) => { setBusy(n); try { await onAdd(n, u, qn); setAdded(a => [n, ...a]) } finally { setBusy('') } };
+  return <div className="addsheet"><div className="sh-top plain"><CloseBtn /><h2>{title}</h2></div>
+    <div className="in"><p className="note">{intro}</p>
+      <label className="search big"><Icon n="search" /><input type="search" autoFocus placeholder="Type a name: rice, onion, milk…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search ingredients" /></label>
+      {t && !exact && <div className="custom-add"><p><b>Add “{q.trim()}”</b> (not in your recipes yet)</p>
+        <div className="custom-row"><label className="pq"><input type="number" min="0" step="any" inputMode="decimal" placeholder="Amount" value={custom.qty} onChange={e => setCustom({ ...custom, qty: e.target.value })} aria-label="Amount" /></label>
+          <select value={custom.unit} onChange={e => setCustom({ ...custom, unit: e.target.value as PantryRow['unit'] })} aria-label="Unit">{UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          <button className="btn p" disabled={!!busy || !(+custom.qty > 0)} onClick={() => add(t, custom.unit, +custom.qty).then(() => { setQ(''); setCustom({ qty: '', unit: custom.unit }) })}><Icon n="plus" />Add</button></div></div>}
+      {!t && <div className="filters" role="group" aria-label="Show only">{[['all', 'All'], ...CATEGORIES].map(([k, l]) => <button key={k} aria-pressed={cat === k} onClick={() => setCat(k)}>{l}</button>)}</div>}
+      <ul className="addlist">{shown.map(x => { const def = packSize(x.n, x.u); const has = already(x.n) || added.includes(x.n);
+        return <li key={x.n + x.u}><Art svg={ingPic(x.n, fd)} /><span className="nm">{cap(x.n)}<small>{has ? 'Added' : 'Usual amount: ' + packLabel(def, x.u)}</small></span>
+          <button className={'btn ' + (has ? 'g' : 'p')} disabled={busy === x.n} onClick={() => add(x.n, x.u, def)} aria-label={'Add ' + x.n}><Icon n={has ? 'check' : 'plus'} />{has ? 'Add more' : 'Add'}</button></li> })}</ul>
+      {!shown.length && !t && <p className="note">No ingredients here yet.</p>}
+      <p className="note">You can change any amount afterwards by tapping the item in the list.</p>
+    </div></div>;
 }

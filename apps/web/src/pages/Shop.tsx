@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { addDays, applyPantry, CATEGORIES, inUnit, pieceG, portions, qty, shopping, type ShopItem } from '@family-menu/planner';
+import { addDays, applyPantry, category, CATEGORIES, inUnit, pieceG, portions, qty, shopping, type ShopItem } from '@family-menu/planner';
 import { useApp } from '../App';
 import { useWeek, weekSkips } from '../lib/data';
 import { Art, CloseBtn, Icon, useSheet, useToast } from '../lib/ui';
 import { WeekNav, fmt } from './Week';
-import { addStock, prefUnit, savePref, takeStock, UnitSwitch } from './Pantry';
+import { addStock, AddItemsSheet, prefUnit, savePref, takeStock } from './Pantry';
 import { ingPic } from '../lib/pic';
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -22,9 +22,11 @@ export function ShopView() {
   const removed = new Set(rq.data || []);
   const eq = useQuery({ queryKey: ['shop_edits', fid, ws], queryFn: async () => { const { data, error } = await supabase.from('shop_edits').select('item_key,qty').eq('family_id', fid).eq('week_start', ws); if (error) throw error; return Object.fromEntries((data || []).map(r => [r.item_key, +r.qty])) as Record<string, number> } });
   const edits = eq.data || {};
-  const all0 = applyPantry(shopping(w.plan, fd.lib, fd.settings, weekSkips(fd, ws)), fd.pantry); const all = all0.filter(i => !removed.has(i.key)); const dropped = all0.filter(i => removed.has(i.key) && i.need > 1e-9);
-  const stocked = all.filter(i => i.need <= 1e-9);
-  const items: (ShopItem & { edited?: boolean })[] = all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => ({ ...i, q: edits[i.key] ?? i.need, edited: edits[i.key] != null }));
+  // things the family added by hand this week
+  const xq = useQuery({ queryKey: ['shop_extra', fid, ws], queryFn: async () => { const { data, error } = await supabase.from('shop_extra').select('id,name,qty,unit').eq('family_id', fid).eq('week_start', ws).order('created_at'); if (error) throw error; return data || [] } });
+  const extras: (ShopItem & { extra?: string })[] = (xq.data || []).map((r: any) => ({ key: 'x:' + r.id, extra: r.id, n: r.name, u: r.unit, q: +r.qty, cat: category(r.name), from: [] }));
+  const all0 = applyPantry(shopping(w.plan, fd.lib, fd.settings, weekSkips(fd, ws)), fd.pantry); const all = all0.filter(i => !removed.has(i.key));
+  const items: (ShopItem & { edited?: boolean; extra?: string })[] = [...all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => ({ ...i, q: edits[i.key] ?? i.need, edited: edits[i.key] != null })), ...extras.filter(i => !gone.has(i.key))];
   const show = (i: ShopItem) => { const v = inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)); return qty(v.q, v.u) };
   const stockOf = Object.fromEntries(all.map(i => [i.key, i.stock]));
 
@@ -32,14 +34,18 @@ export function ShopView() {
     if (!list.length) return; setBusy(true); setGone(g => new Set([...g, ...list.map(i => i.key)]));
     const add = list.map(i => ({ n: i.n, u: i.u, q: i.q }));
     try {
-      await addStock(fid, uid, fd, add); await qc.invalidateQueries({ queryKey: ['family', fid] });
+      await addStock(fid, uid, fd, add); await dropExtras(list); await qc.invalidateQueries({ queryKey: ['family', fid] });
       setSel(new Set()); try { localStorage.setItem(HINT, '1') } catch { /* ignore */ } setHint(false);
       const what = list.length === 1 ? `${cap(list[0].n)} (${show(list[0])})` : `${list.length} items`;
-      toast(`${what} moved to the pantry`, { label: 'Undo', run: async () => { await takeStock(fid, uid, add); await qc.invalidateQueries({ queryKey: ['family', fid] }); toast('Moved back to the list') } });
+      toast(`${what} moved to the pantry`, { label: 'Undo', run: async () => { await takeStock(fid, uid, add); await putExtras(list); await qc.invalidateQueries({ queryKey: ['family', fid] }); toast('Moved back to the list') } });
     } catch (e) { toast('Could not move to pantry: ' + (e as Error).message) }
     finally { setBusy(false); setGone(new Set()) }
   }
+  const isX = (i: any) => !!i.extra;
+  async function dropExtras(list: any[]) { const ids = list.filter(isX).map(i => i.extra); if (ids.length) await supabase.from('shop_extra').delete().in('id', ids); await qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }) }
+  async function putExtras(list: any[]) { const rows = list.filter(isX).map(i => ({ id: i.extra, family_id: fid, week_start: ws, name: i.n, qty: i.q, unit: i.u })); if (rows.length) await supabase.from('shop_extra').upsert(rows); await qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }) }
   async function setRemoved(list: ShopItem[], on: boolean) {
+    if (on) await dropExtras(list); else await putExtras(list); list = list.filter(i => !isX(i)); if (!list.length) return;
     const rows = list.map(i => ({ family_id: fid, week_start: ws, item_key: i.key }));
     const { error } = on ? await supabase.from('shop_removed').upsert(rows) : await supabase.from('shop_removed').delete().eq('family_id', fid).eq('week_start', ws).in('item_key', rows.map(r => r.item_key));
     await qc.invalidateQueries({ queryKey: ['shop_removed', fid, ws] }); if (error) throw error }
@@ -50,7 +56,8 @@ export function ShopView() {
       toast(`${what} removed from this week's list`, { label: 'Undo', run: async () => { await setRemoved(list, false); toast('Back on the list') } });
     } catch (e) { toast('Could not remove: ' + (e as Error).message) } finally { setGone(new Set()) }
   }
-  async function setAmount(i: ShopItem, q: number | null) {
+  async function setAmount(i: ShopItem & { extra?: string }, q: number | null) {
+    if (i.extra) { if (q == null) return; await supabase.from('shop_extra').update({ qty: Math.round(q * 100) / 100 }).eq('id', i.extra); return qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }) }
     qc.setQueryData(['shop_edits', fid, ws], (o: Record<string, number> = {}) => { const n = { ...o }; if (q == null) delete n[i.key]; else n[i.key] = q; return n });
     const { error } = q == null ? await supabase.from('shop_edits').delete().eq('family_id', fid).eq('week_start', ws).eq('item_key', i.key)
       : await supabase.from('shop_edits').upsert({ family_id: fid, week_start: ws, item_key: i.key, qty: Math.round(q * 100) / 100, updated_at: new Date().toISOString() });
@@ -66,7 +73,9 @@ export function ShopView() {
   return <>
     <WeekNav />
     <div className="ph"><div><h1>Shopping list</h1><p>{fmt(ws, { day: 'numeric', month: 'short' })} to {fmt(addDays(ws, 5), { day: 'numeric', month: 'short' })} · for {+portions(fd.settings).toFixed(2)} adult portions · only what is not already in your pantry</p></div>
-      <div className="acts"><button className="btn" onClick={copy}><Icon n="copy" />Copy list</button></div></div>
+      <div className="acts"><button className="btn p" onClick={e => open(<AddItemsSheet title="Add to the shopping list" intro="Anything extra to buy this week. Search, then tap Add. Add as many as you like." already={n => items.some(i => i.n.toLowerCase() === n)}
+        onAdd={async (n, u, q) => { const { error } = await supabase.from('shop_extra').insert({ family_id: fid, week_start: ws, name: n, qty: q, unit: u }); if (error) { toast('Could not add: ' + error.message); throw error } await qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }); toast(cap(n) + ' added to the list') }} />, e.currentTarget)}><Icon n="plus" />Add item</button>
+        <button className="btn" onClick={copy}><Icon n="copy" />Copy list</button></div></div>
     {hint && !!items.length && <div className="swipehint"><span className="sh-demo"><span className="sh-chip">Onion</span><Icon n="right" /><Icon n="box" /></span>
       <span><b>Bought something?</b> Tap an item to change it. Swipe right when bought, left if not needed. Or tick a few and use the buttons below.</span>
       <button className="ib" aria-label="Got it" onClick={() => { setHint(false); try { localStorage.setItem(HINT, '1') } catch { /* ignore */ } }}><Icon n="x" /></button></div>}
@@ -74,12 +83,7 @@ export function ShopView() {
       {CATEGORIES.map(([k, l], gi) => { const g = items.filter(i => i.cat === k).sort((a, b) => a.n.localeCompare(b.n)); if (!g.length) return null;
         return <section key={k} className="grp" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>
           {g.map(i => <SwipeRow key={i.key} i={i} fd={fd} selected={sel.has(i.key)} onToggle={() => toggle(i.key)} onSwipe={() => move([i])} onDelete={() => remove([i])} shown={show(i)} onOpen={el => open(<ItemSheet i={i} fd={fd} stock={stockOf[i.key]} unit={inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)).u} onAmount={q => setAmount(i, q)} onUnit={u => setUnit(i, u)} onMove={() => move([i])} onRemove={() => remove([i])} />, el)} />)}</section> })}
-      {!items.length && <div className="empty">Everything for this week is in your pantry.</div>}
-      {!!stocked.length && <section className="grp" style={{ ['--k' as any]: 'var(--pri)' }}><h2><span className="dot" />In the pantry<span className="n">{stocked.length}</span></h2>
-        {stocked.map(i => <div key={i.key} className="row done"><Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}<small>Enough at home</small></span><span className="q">{show(i)}</span></div>)}</section>}
-      {!!dropped.length && <section className="grp" style={{ ['--k' as any]: 'var(--muted, #888)' }}><h2><span className="dot" />Removed<span className="n">{dropped.length}</span></h2>
-        {dropped.map(i => <div key={i.key} className="row done"><Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}<small>Not needed this week</small></span>
-          <button className="btn g sm" onClick={() => setRemoved([i], false).then(() => toast(cap(i.n) + ' is back on the list'))}>Put back</button></div>)}</section>}
+      {!items.length && <div className="empty">Nothing to buy. Everything for this week is in your pantry. Use Add item for anything extra.</div>}
     </div>
     {!!selected.length && <div className="selbar" role="region" aria-label="Selected items"><span><b>{selected.length}</b> selected</span>
       <button className="btn g" onClick={() => setSel(new Set())}>Clear</button>
@@ -132,7 +136,7 @@ function ItemSheet({ i, fd, stock, unit, onAmount, onUnit, onMove, onRemove }: {
         {g && <small>One piece is about {g} g</small>}</div>
       <div className="sh-acts col"><button className="btn p big" onClick={save}>Save amount</button>
         {i.edited && <button className="btn" onClick={() => { onAmount(null); close() }}>Use the plan's amount</button>}</div>
-      {(stock > 0 || !!i.from.length) && <div className="iteminfo">{stock > 0 && <p><b>In your pantry:</b> {qty(stock, i.u)} (already taken off this list)</p>}
+      {(stock > 0 || !!i.from.length) && <div className="iteminfo">{stock > 0 && <p><b>Already at home:</b> {qty(stock, i.u)}, so the list asks only for the rest.</p>}
         {!!i.from.length && <p><b>Used in:</b> {i.from.join(', ')}</p>}</div>}
       <div className="sh-acts"><button className="btn" onClick={() => { close(); onMove() }}><Icon n="box" />Bought it: move to pantry</button>
         <button className="btn g" onClick={() => { close(); onRemove() }}><Icon n="trash" />Not needed this week</button></div>
