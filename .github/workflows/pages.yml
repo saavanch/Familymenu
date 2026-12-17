@@ -14,7 +14,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build -w apps/web
-        env: { BASE_PATH: /Familymenu/ }
+        env: { BASE_PATH: / }
       # GitHub Pages has no rewrites: serve the app for any path (invite links, refreshes)
       - run: cp apps/web/dist/index.html apps/web/dist/404.html && touch apps/web/dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
