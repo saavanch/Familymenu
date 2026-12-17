@@ -145,7 +145,7 @@ main{max-width:1240px;margin:auto;padding:20px max(16px,env(safe-area-inset-righ
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,200px),1fr));gap:12px}
 .rc{position:relative;text-align:left;background:var(--t);border-radius:24px;padding:12px 16px 16px;min-height:250px;display:flex;flex-direction:column;gap:8px;transition:transform .25s var(--spring),box-shadow .25s;overflow:hidden}
 .rc::after{content:"";position:absolute;right:-26px;top:-26px;width:130px;height:130px;border-radius:50%;background:var(--k);opacity:.12;transition:transform .5s var(--ease)}
-.rc>.art{width:100%;max-width:170px;height:auto;aspect-ratio:1;margin:-10px auto -6px;position:relative;z-index:1}
+.rc .art{width:100%;max-width:170px;height:auto;aspect-ratio:1;margin:-10px auto -6px;position:relative;z-index:1}
 .rc .ty em{font-style:normal;color:var(--bad)}
 .rc h3{position:relative;z-index:1}
 .rc:hover{transform:translateY(-4px) rotate(-.4deg);box-shadow:0 18px 34px -18px var(--k)}
@@ -173,7 +173,7 @@ main{max-width:1240px;margin:auto;padding:20px max(16px,env(safe-area-inset-righ
 .sh-top h2{font-size:clamp(28px,6vw,36px);font-weight:800;letter-spacing:-.02em;margin:4px 0 10px;position:relative;z-index:1}
 .sh-top .ty,.sh-top .tags{position:relative;z-index:1}
 .sh-top{display:flex;flex-direction:column;padding-top:8px}
-.sh-top>.hero{width:min(300px,78%);height:auto;aspect-ratio:1;margin:-6px auto -18px;position:relative;z-index:1;filter:drop-shadow(0 18px 22px rgb(60 30 0/.18))}
+.sh-top .hero{width:min(300px,78%);height:auto;aspect-ratio:1;margin:-6px auto -18px;position:relative;z-index:1;filter:drop-shadow(0 18px 22px rgb(60 30 0/.18))}
 .sh-x{position:absolute;right:14px;top:14px;z-index:2;background:var(--card);box-shadow:var(--sh)}
 .tags{display:flex;flex-wrap:wrap;gap:6px}
 .tags span{font-size:13px;font-weight:600;padding:3px 9px;border-radius:9px;background:color-mix(in srgb,var(--card) 70%,transparent)}
@@ -261,8 +261,8 @@ img.art.photo{display:block;object-fit:contain;filter:drop-shadow(0 14px 14px rg
 .rc{background:var(--card);overflow:visible;padding-top:96px;border:1px solid var(--gline);box-shadow:var(--sh)}
 .rc::after{display:none}
 .rc::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;border-radius:24px 24px 0 0;background:var(--k);opacity:.55}
-.rc>.art{position:absolute;left:50%;top:-58px;width:150px;max-width:none;margin:0;transform:translateX(-50%);transition:transform .45s var(--spring)}
-.rc>svg.art{background:var(--t);border-radius:50%;padding:8px}
+.rc .art{position:absolute;left:50%;top:-58px;width:150px;max-width:none;margin:0;transform:translateX(-50%);transition:transform .45s var(--spring)}
+.rc svg.art{background:var(--t);border-radius:50%;padding:8px}
 .rc:hover>.art{transform:translateX(-50%) translateY(-8px) rotate(-4deg) scale(1.05)}
 .rc:hover{box-shadow:0 22px 40px -22px var(--k)}
 .rc .ty,.rc h3,.rc .mac{text-align:center;justify-content:center}
@@ -274,7 +274,7 @@ img.art.photo{display:block;object-fit:contain;filter:drop-shadow(0 14px 14px rg
 .slot:hover .sa img.art.photo{transform:translateY(-3px) rotate(-3deg);transition:transform .35s var(--spring)}
 
 /* sheet hero: larger cutout breaking out above the header */
-.sh-top>img.hero{filter:drop-shadow(0 22px 24px rgb(40 30 20/.22));margin-top:-40px}
+.sh-top img.hero{filter:drop-shadow(0 22px 24px rgb(40 30 20/.22));margin-top:-40px}
 .sheet{overflow:visible}.sheet>.sc{overflow:auto;border-radius:inherit;max-height:inherit}
 
 /* ---------- style picker ---------- */
@@ -304,7 +304,7 @@ img.art.photo{display:block;object-fit:contain;filter:drop-shadow(0 14px 14px rg
 [data-style=tactile][data-theme=dark] .rc::after{filter:invert(1)}
 @media (prefers-color-scheme:dark){[data-style=tactile]:not([data-theme=light]) .rc::after{filter:invert(1)}}
 /* playful food: a little tilt, more lift on hover */
-[data-style=tactile] .rc>.art{transform:translateX(-50%) rotate(-5deg)}
+[data-style=tactile] .rc .art{transform:translateX(-50%) rotate(-5deg)}
 [data-style=tactile] .rc:hover>.art{transform:translateX(-50%) translateY(-10px) rotate(3deg) scale(1.07)}
 [data-style=tactile] .rc .mac{border-top:2px dotted color-mix(in srgb,var(--ink) 20%,transparent);padding-top:8px}
 [data-style=tactile] nav.tabs button[aria-current=page]{background:color-mix(in srgb,var(--acc) 22%,var(--card))}
@@ -363,7 +363,7 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 /* recipe cards: height follows content, little spare space */
 .lib-grid{padding-top:48px;row-gap:58px;align-items:start}
 .rc{min-height:0;padding:70px 14px 12px;gap:4px}
-.rc>.art{width:120px;top:-46px}
+.rc .art{width:120px;top:-46px}
 .rc .mac{margin-top:4px}
 
 /* ---------- Tactile: rounded, readable type (Fredoka headings, Nunito text) ---------- */
@@ -441,3 +441,9 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .pd.on{border-color:var(--pri);background:var(--pri2)}.pd:active{transform:scale(.96)}
 .pd .tick{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;animation:pop .35s var(--spring)}.pd .tick .i{width:14px;height:14px}
 .summary{display:grid;gap:6px;padding-left:18px}
+/* fitted card: picture sits on the top edge, text below with little spare space */
+.rc .art{position:absolute;left:50%;top:-44px;width:112px;height:112px;max-width:none;margin:0;transform:translateX(-50%)}
+.rc{padding-top:76px}
+.rc:hover .art{transform:translateX(-50%) translateY(-6px) rotate(-3deg) scale(1.04)}
+[data-style=tactile] .rc .art{transform:translateX(-50%) rotate(-4deg)}
+.facts .yt{margin-left:0}
