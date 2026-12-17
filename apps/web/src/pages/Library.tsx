@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { portions, childWeight, qty, type Dish, type Ingredient } from '@family-menu/planner';
@@ -44,7 +45,7 @@ export function LibraryView() {
       : <div className="grid lib-grid">{[...(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks)].filter((x: any) => scope === 'all' || on(x.id)).sort((a: any, b: any) => prodRank(b) - prodRank(a) || a.name.localeCompare(b.name)).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={t === 'fr' ? fruitPic(x) : drinkPic(x)} /><span className="ty">{TYPE[t]}{local(x) ? ' · Local' : ''}{x.gap ? ' · fills ' + x.gap : ''}{!on(x.id) ? ' · Off' : t === 'dr' && !x.kid ? ' · Adults only' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button> })}</div>}
-    {scope === 'mine' && <button className="fab" onClick={e => open(tab === 'dishes' ? <EditDish id={null} /> : <ProduceForm kind={tab} />, e.currentTarget)}><Icon n="plus" />Add {tab === 'dishes' ? 'recipe' : tab === 'fruits' ? 'fruit' : 'drink'}</button>}
+    {scope === 'mine' && createPortal(<button className="fab" onClick={e => open(tab === 'dishes' ? <EditDish id={null} /> : <ProduceForm kind={tab} />, e.currentTarget)}><Icon n="plus" />Add {tab === 'dishes' ? 'recipe' : tab === 'fruits' ? 'fruit' : 'drink'}</button>, document.body)}
   </>;
 }
 

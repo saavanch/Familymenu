@@ -602,3 +602,5 @@ button:active{transform:scale(.97)}
 .parttabs button[aria-selected=true]{background:var(--t);border-color:var(--ink);box-shadow:var(--sh)}
 .partbody{border-top:1px solid var(--line);padding-top:6px}
 .partbody>.btn{margin-top:10px}
+@media(min-width:720px){.fab{bottom:28px;right:28px}}
+body:has(.sheet.open) .fab{display:none}
