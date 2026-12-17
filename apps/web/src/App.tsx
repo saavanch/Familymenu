@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { planningWeek } from '@family-menu/planner';
 import { supabase } from './lib/supabase';
 import { useFamily, useSyncState, type FamilyData, type Membership } from './lib/data';
-import { Icon, Ready, useToast } from './lib/ui';
+import { Icon, Ready, SheetProvider, useToast } from './lib/ui';
 import { SignIn } from './pages/SignIn';
 import { Onboard } from './pages/Onboard';
 import { WeekView } from './pages/Week';
@@ -75,8 +75,8 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
       <nav className="tabs" aria-label="Sections">{[...TABS, ...(fq.data?.superAdmin ? [['admin', 'Admin', 'shield'] as [View, string, string]] : [])].map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>
     </div></header>
     <main>{!ctx ? (fq.error ? <><Ready /><p className="note">Could not load your family. {String((fq.error as any).message || '')}</p></> : null) :
-      <AppCtx.Provider value={ctx as Ctx}><Ready /><div className="view enter" key={view}>
+      <AppCtx.Provider value={ctx as Ctx}><SheetProvider><Ready /><div className="view enter" key={view}>
         {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : <SettingsView />}
-      </div></AppCtx.Provider>}</main>
+      </div></SheetProvider></AppCtx.Provider>}</main>
   </>;
 }
