@@ -253,13 +253,31 @@ const unitKey = (u: string) => (u === 'tbsp' ? 'tsp' : u);
 /** Take what the pantry already holds off the shopping list. `stock` is how much came from the pantry. */
 export function applyPantry(items: ShopItem[], pantry: PantryItem[]): (ShopItem & { stock: number; need: number })[] {
   const left: Record<string, number> = {}; for (const p of pantry) { const k = p.name.toLowerCase().trim() + '|' + unitKey(p.unit); left[k] = (left[k] || 0) + (+p.qty || 0) * (p.unit === 'tbsp' ? 3 : 1) }
-  return items.map(i => { const k = i.n.toLowerCase().trim() + '|' + i.u; const stock = Math.min(i.q, left[k] || 0); if (stock) left[k] -= stock; return { ...i, stock, need: Math.max(0, i.q - stock) } });
+  return items.map(i => { const n = i.n.toLowerCase().trim(); const k = n + '|' + i.u; let stock = Math.min(i.q, left[k] || 0); if (stock) left[k] -= stock;
+    // stock kept in the other unit (3 bananas at home cover 360 g of banana)
+    const pg = pieceG(n); const o = i.u === 'g' ? 'pc' : i.u === 'pc' ? 'g' : '';
+    if (pg && o && stock < i.q && left[n + '|' + o]) { const f = i.u === 'g' ? pg : 1 / pg; const take = Math.min(i.q - stock, left[n + '|' + o] * f); left[n + '|' + o] -= take / f; stock += take }
+    return { ...i, stock, need: Math.max(0, i.q - stock) } });
 }
 /** Expand per-person skips into the portion weight skipped per day and slot. */
 export function skipWeights(rows: { day: number; slot: string; w: number }[]): Skips {
   const out: Skips = {}; const all = ['drink', 'bf', 'fruit', 'lunch', 'snack', 'dinner'];
   for (const r of rows) for (const k of r.slot === 'all' ? all : [r.slot]) out[r.day + '.' + k] = (out[r.day + '.' + k] || 0) + r.w;
   return out;
+}
+/* ---------- pieces and grams ---------- */
+/** Rough weight of one piece, for things people count (2 bananas, 3 onions). */
+const PIECE: [RegExp, number][] = [[/^(ripe )?bananas?$|^nendran banana$/, 120], [/^raw bananas?$/, 200], [/^apples?$/, 180], [/^(oranges?|mosambi|sweet lime|kinnow)$/, 150], [/^guavas?$/, 150], [/^pears?$/, 180], [/^peach(es)?$/, 150],
+  [/^plums?$/, 60], [/^kiwis?$/, 75], [/^(ripe )?mangoe?s?$/, 250], [/^raw mangoe?s?$/, 200], [/^sapotas?$|^chikoo$/, 100], [/^pomegranates?$/, 250], [/^papayas?$/, 1000], [/^raw papayas?$/, 800], [/^watermelons?$/, 3000], [/^muskmelons?$/, 1000],
+  [/^pineapples?$/, 1200], [/^coconuts?$/, 400], [/^tender coconuts?$/, 1200], [/^avocados?$/, 200], [/^amlas?$/, 30], [/^lemons?$/, 60], [/^limes?$/, 50], [/^onions?$/, 150], [/^(small onions?|shallots?)$/, 15], [/^spring onions?$/, 20],
+  [/^tomato(e?s)?$/, 100], [/^potato(e?s)?$/, 150], [/^sweet potato(e?s)?$/, 200], [/^carrots?$/, 80], [/^beetroots?$/, 150], [/^capsicums?$/, 150], [/^cucumbers?$/, 200], [/^brinjals?$|^eggplants?$/, 120], [/^drumsticks?$/, 60],
+  [/^green chill(i|ies)$/, 5], [/^eggs?$/, 50], [/^cauliflowers?$/, 600], [/^cabbages?$/, 800], [/^bottle gourds?$/, 800], [/^sweet corn$|^corn cobs?$/, 250], [/^dates$/, 8], [/^figs?$|^fig \(anjeer\)$/, 40], [/^apricots?$/, 35],
+  [/^strawberr(y|ies)$/, 12], [/^cherr(y|ies)$/, 8], [/^star fruits?$/, 90], [/^dragon fruits?$/, 350], [/^custard apples?/, 250], [/^pav$|^burger buns?$/, 50], [/^sliced bread$|^bread$/, 25], [/^chow chow$/, 300], [/^ivy gourds?$/, 15]];
+export function pieceG(name: string): number | null { const n = name.toLowerCase().trim(); for (const [re, g] of PIECE) if (re.test(n)) return g; return null }
+/** An amount in the unit the family prefers for this item, when it can be converted. */
+export function inUnit(name: string, q: number, u: string, want?: string): { q: number; u: string } {
+  const g = pieceG(name); if (!g || !want || want === u) return { q, u };
+  if (u === 'g' && want === 'pc') return { q: q / g, u: 'pc' }; if (u === 'pc' && want === 'g') return { q: q * g, u: 'g' }; return { q, u };
 }
 export function qty(q: number, u: string) {
   if (u === 'pc') { const n = Math.ceil(q - 1e-9); return n + (n === 1 ? ' pc' : ' pcs') }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare } from '../src';
+import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit } from '../src';
 import starter from '../../catalogue/src/starter.json';
 
 const lib: Library = { dishes: Object.fromEntries((starter as any).dishes.map((d: any) => [d.id, d])), fruits: (starter as any).fruits, drinks: (starter as any).drinks, enabled: () => true };
@@ -73,4 +73,11 @@ describe('mixed food rules in one family', () => {
     expect(d.alt.lunch).toBeTruthy(); expect(mainShare(d, 'lunch', lib, mixed)).toBeCloseTo(1 / 3); const all = generate({ ...inp(), settings: { ...mixed, diners: mixed.diners.map(x => ({ ...x, diet: 'nonveg' as const })) } }, 3);
     expect(all.every(x => !x.alt)).toBe(true) });
   it('an all-veg family gets no second dishes', () => { const P = generate({ ...inp(), settings: { ...S, diners: [{ label: 'A', age: 30, w: 1, diet: 'veg' as const }] } }, 1); expect(P.every(x => !x.alt || Object.values(x.alt).every(v => v))).toBe(true) });
+});
+
+describe('pieces and grams', () => {
+  it('converts both ways for countable items only', () => { expect(pieceG('Banana')).toBe(120); expect(pieceG('turmeric powder')).toBeNull();
+    expect(inUnit('banana', 360, 'g', 'pc')).toEqual({ q: 3, u: 'pc' }); expect(inUnit('onion', 2, 'pc', 'g')).toEqual({ q: 300, u: 'g' }); expect(inUnit('rice', 500, 'g', 'pc')).toEqual({ q: 500, u: 'g' }) });
+  it('pantry stock in pieces covers a need in grams', () => { const r = applyPantry([{ key: 'banana|g', n: 'banana', u: 'g', q: 480, cat: 'fruit', from: [] }], [{ name: 'banana', unit: 'pc', qty: 3 }]);
+    expect(r[0].stock).toBe(360); expect(r[0].need).toBe(120) });
 });

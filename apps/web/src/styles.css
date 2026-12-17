@@ -454,3 +454,10 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .swipe-bg.del{justify-content:flex-end;padding:0 18px 0 0;background:color-mix(in srgb,#d64545 calc(35% + var(--p,0) * 65%),#f6d4d4)}
 .card.picker{margin-bottom:22px}
 .card.picker + .cols, .card.picker ~ .cols{margin-top:22px}
+.unit-sw{display:inline-flex;background:var(--card);border-radius:9px;padding:2px;gap:2px;margin-left:2px}
+.unit-sw button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:700;color:var(--mute);padding:4px 7px;border-radius:7px;cursor:pointer}
+.unit-sw button[aria-pressed=true]{background:var(--pri);color:#fff}
+.qbtn{border:0;background:transparent;font:inherit;color:inherit;text-align:right;cursor:pointer;padding:4px 6px;border-radius:10px}
+.qbtn:hover{background:var(--soft)}.qbtn small.tap{opacity:.6}
+.qedit{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.qedit .lnk{border:0;background:none;color:var(--pri);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:0}
