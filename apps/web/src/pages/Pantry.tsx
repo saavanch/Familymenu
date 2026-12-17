@@ -40,7 +40,11 @@ export function ingredientUnits(fd: FamilyData) {
 const G_PER_TSP = 2.5;
 /** The family's chosen unit (g or pcs) for an item, saved for everyone. */
 export const prefUnit = (fd: FamilyData, name: string): string | undefined => (fd.settingsRow?.unit_prefs || {})[name.toLowerCase().trim()];
-export async function savePref(fid: string, name: string, unit: 'g' | 'pc') { await supabase.rpc('set_unit_pref', { p_family: fid, p_name: name, p_unit: unit }) }
+/** Saves for the family; the screen changes at once (the server catches up in the background). */
+export async function savePref(fid: string, name: string, unit: 'g' | 'pc', qc?: ReturnType<typeof useQueryClient>) {
+  const k = name.toLowerCase().trim();
+  qc?.setQueryData(['family', fid], (raw: any) => raw ? { ...raw, settingsRow: { ...raw.settingsRow, unit_prefs: { ...(raw.settingsRow?.unit_prefs || {}), [k]: unit } } } : raw);
+  await supabase.rpc('set_unit_pref', { p_family: fid, p_name: name, p_unit: unit }) }
 /** g ⇄ pcs switch, shown only for things people count (bananas, onions, eggs). */
 export function UnitSwitch({ name, unit, onPick }: { name: string; unit: string; onPick: (u: 'g' | 'pc') => void }) {
   if (!pieceG(name) || (unit !== 'g' && unit !== 'pc')) return <span>{unit === 'pc' ? 'pcs' : unit}</span>;
@@ -90,6 +94,7 @@ export function PantryView() {
     catch (err) { toast((err as Error).message) } finally { setBusy(false) }
   }
   async function update(p: PantryRow, patch: Partial<PantryRow>) {
+    qc.setQueryData(['family', fid], (raw: any) => raw ? { ...raw, pantry: raw.pantry.map((r: PantryRow) => r.id === p.id ? { ...r, ...patch } : r) } : raw);
     const { error } = await supabase.from('pantry_items').update({ ...patch, updated_by: uid }).eq('id', p.id); if (error) return toast(error.message); refresh(qc, fid);
   }
   async function remove(p: PantryRow) { const { error } = await supabase.from('pantry_items').delete().eq('id', p.id); if (error) return toast(error.message); refresh(qc, fid); toast('Removed ' + p.name) }
@@ -98,7 +103,7 @@ export function PantryView() {
     <Art svg={ingPic(p.name, fd)} /><span className="nm">{cap(p.name)}<small>{p.low_at > 0 && p.qty <= p.low_at ? 'Running low' : 'Tap the amount to change it'}</small></span>
     <label className="pq"><input aria-label={'Amount of ' + p.name} type="number" min="0" step="any" inputMode="decimal" defaultValue={p.qty} key={p.qty}
       onBlur={e => { const v = +e.target.value; if (v >= 0 && v !== p.qty) update(p, { qty: v }) }} /><UnitSwitch name={p.name} unit={p.unit} onPick={u => { const g = pieceG(p.name)!;
-        const qv = u === 'pc' ? Math.round(p.qty / g * 10) / 10 : Math.round(p.qty * g); update(p, { unit: u, qty: qv, low_at: p.low_at ? (u === 'pc' ? Math.round(p.low_at / g * 10) / 10 : Math.round(p.low_at * g)) : 0 }); savePref(fid, p.name, u) }} /></label>
+        const qv = u === 'pc' ? Math.round(p.qty / g * 10) / 10 : Math.round(p.qty * g); update(p, { unit: u, qty: qv, low_at: p.low_at ? (u === 'pc' ? Math.round(p.low_at / g * 10) / 10 : Math.round(p.low_at * g)) : 0 }); savePref(fid, p.name, u, qc) }} /></label>
     <label className="pq lowq" title="Warn me when it drops to"><input aria-label={'Warn when ' + p.name + ' drops to'} type="number" min="0" step="any" inputMode="decimal" placeholder="Low at" defaultValue={p.low_at || ''} key={'l' + p.low_at}
       onBlur={e => { const v = +e.target.value || 0; if (v >= 0 && v !== p.low_at) update(p, { low_at: v }) }} /><Icon n="bell" /></label>
     <button className="ib" aria-label={'Remove ' + p.name} onClick={() => remove(p)}><Icon n="trash" /></button></div>;
@@ -139,7 +144,7 @@ function IngredientPicker() {
     <div className="filters" role="group" aria-label="Filter by aisle">{[['all', 'All'], ...CATEGORIES].map(([k, l]) => <button key={k} aria-pressed={cat === k} onClick={() => setCat(k)}>{l}</button>)}</div>
     <div className="pk-list">{shown.map(x => { const def = packSize(x.n, x.u); const unitLabel = x.u === 'tsp' ? 'g' : x.u === 'pc' ? 'pcs' : x.u; const inP = have.has(x.n + '|' + x.u);
       return <div key={x.n + x.u} className={'pk' + (inP ? ' in' : '')}><Art svg={ingPic(x.n, fd)} /><span className="nm">{cap(x.n)}{inP && <small>In pantry</small>}</span>
-        <label className="pq"><input aria-label={'Amount of ' + x.n} type="number" min="0" step="any" inputMode="decimal" placeholder={String(x.u === 'tsp' ? Math.round(def * G_PER_TSP) : def)} value={amt[x.n] ?? ''} onChange={e => setAmt({ ...amt, [x.n]: e.target.value })} />{pieceG(x.n) && (x.u === 'g' || x.u === 'pc') ? <UnitSwitch name={x.n} unit={x.u} onPick={async u => { setAmt({ ...amt, [x.n]: '' }); await savePref(fid, x.n, u); qc.invalidateQueries({ queryKey: ['family', fid] }) }} /> : <span>{unitLabel}</span>}</label>
+        <label className="pq"><input aria-label={'Amount of ' + x.n} type="number" min="0" step="any" inputMode="decimal" placeholder={String(x.u === 'tsp' ? Math.round(def * G_PER_TSP) : def)} value={amt[x.n] ?? ''} onChange={e => setAmt({ ...amt, [x.n]: e.target.value })} />{pieceG(x.n) && (x.u === 'g' || x.u === 'pc') ? <UnitSwitch name={x.n} unit={x.u} onPick={u => { setAmt({ ...amt, [x.n]: '' }); savePref(fid, x.n, u, qc) }} /> : <span>{unitLabel}</span>}</label>
         <button className="btn sm p" onClick={() => add(x.n, x.u)}><Icon n="plus" />Add</button></div> })}
       {!shown.length && <p className="note">No ingredient matches. Use the box above to add anything else.</p>}</div></section>;
 }

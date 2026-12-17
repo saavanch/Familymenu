@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, totals, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
+import { useMemo, useState } from 'react';
+import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
 import { ConflictError, planInput, useWeek, writeWeek } from '../lib/data';
@@ -34,6 +34,7 @@ export function WeekView() {
     catch (e) { if (e instanceof ConflictError) toast('Someone else just changed this week. Showing their version.'); else toast('Could not save: ' + (e as Error).message) }
   }
   const lock = (d: number, s: Slot) => { const k = d + '.' + s; save({ locks: w.locks.includes(k) ? w.locks.filter(x => x !== k) : [...w.locks, k] }) };
+  const pick = (d: number, s: Slot, id: string, name: string) => { setPop(d + '.' + s); save({ plan: applyPick(planInput(fd, ws), w.plan, d, s, id) }, name + ' added') };
   const swap = (d: number, s: Slot) => { const n = w.swap_count + 1; const np = swapSlot(planInput(fd, ws), w.plan, d, s, n + ':' + w.regen_count); if (!np) return toast('No other choice fits the rules here'); setPop(d + '.' + s); save({ plan: np, swap_count: n }) };
   const regen = () => { const r = w.regen_count + 1; setAnim(a => a + 1); save({ plan: generate(planInput(fd, ws), r, w.locks, w.plan), regen_count: r }, w.locks.length ? 'New suggestions. Locked items kept.' : 'Fresh menu suggested') };
   const gl: [number, number | null, string][] = [[sum.chicken, A.chicken.length, `chicken days of ${A.chicken.length} fixed`], [sum.paneer, A.paneer.length, `paneer days of ${A.paneer.length} fixed`], [sum.sprouts, A.sprouts.length, `sprouts days of ${A.sprouts.length} fixed`], [sum.iron, null, 'iron-rich days'], [sum.calcium, null, 'calcium-rich days'], [sum.onTarget, null, 'of 6 days on target']];
@@ -49,13 +50,13 @@ export function WeekView() {
     <div className="days" key={anim}>
       <div className="sunday day" style={{ ['--i' as any]: 0 }}><div><h3>Prep Sunday, {fmt(addDays(ws, -1), { day: 'numeric', month: 'short' })}</h3><p style={{ marginTop: 8 }}>The day before this week starts: soak, grind, marinate and chop for the six days below.</p></div>
         <button className="btn" onClick={() => go('prep')}><Icon n="prep" />Open prep list</button></div>
-      {w.plan.map((day, d) => <DayCard key={d} d={d} day={day} plan={w.plan} locks={w.locks} saved={saved} pop={popKey} onLock={lock} onSwap={swap} />)}
+      {w.plan.map((day, d) => <DayCard key={d} d={d} day={day} plan={w.plan} locks={w.locks} saved={saved} pop={popKey} onLock={lock} onSwap={swap} onPick={pick} />)}
     </div>
     <p className="fine">Protein, carbs and fibre are rough estimates in grams per adult portion per day, with dinner counted as {Math.round(S.dinnerShare * 100)}% of lunch. Targets can be changed in Settings.</p>
   </>;
 }
 
-function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void }) {
+function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void; onPick: (d: number, s: Slot, id: string, name: string) => void }) {
   const { fd, ws } = useApp(); const { open } = useSheet(); const S = fd.settings, L = fd.lib.dishes, T = S.targets;
   const t = totals(day, fd.lib, S); const fl = flags(t, S); const lk = (k: Slot) => locks.includes(d + '.' + k);
   const kind = d === 5 ? 'Weekend lunch' : riceDay(d, S) ? 'Rice day' : 'Roti day';
@@ -89,5 +90,24 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap }: { d: numbe
     <div className="daytools"><EatingChip day={addDays(ws, d)} onOpen={e => open(<SkipSheet day={addDays(ws, d)} />, e.currentTarget)} />{saved && dayNum(addDays(ws, d)) <= dayNum(ymdToday()) + 1 && <CookedButton d={d} plan={plan} ws={ws} />}</div>
     <div className="bars">{bars.map(([n, v, tg, lo]) => { const max = tg * 1.5; return <div key={n} className={'bar' + (lo ? ' lo' : '')} style={{ ['--k' as any]: 'var(--pri)' }}><span>{n}</span><div className="tr"><div className="fl" style={{ width: Math.min(100, v / max * 100) + '%' }} /><div className="tg" style={{ left: tg / max * 100 + '%' }} /></div><em>{Math.round(v)} / {tg} g</em></div> })}</div>
     {!!fl.length && <div className="flags">{fl.map(f => <span key={f} className="flag">{f}</span>)}</div>}
+    {!!fl.length && <Fixes d={d} day={day} plan={plan} locks={locks} saved={saved} fl={fl} onPick={onPick} />}
   </article>;
+}
+
+/** Off-target day: swaps from My recipes that fix it, one tap each. */
+function Fixes({ d, plan, locks, saved, fl, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; fl: string[]; onPick: (d: number, s: Slot, id: string, name: string) => void }) {
+  const { fd, ws } = useApp(); const [show, setShow] = useState(false);
+  const fixes = useMemo(() => show ? suggestFixes(planInput(fd, ws), plan, d, 4).filter(f => !locks.includes(d + '.' + f.slot)) : [], [show, fd, plan, d, locks]);
+  const what = fl.includes('Carb-heavy') ? 'cut carbs' : fl.includes('Low protein') ? 'add protein' : 'add fibre';
+  const fmtD = (v: number, n: string) => Math.abs(v) < 2 ? '' : `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v))} g ${n}`;
+  return <div className="fixes">
+    {!show ? <button className="btn fixbtn" onClick={() => setShow(true)}><Icon n="sparkle" />Show swaps to {what}</button>
+      : <><h4>Swaps to {what}</h4>
+        {saved && <p className="note">This week is saved. Unlock it to make changes.</p>}
+        {!fixes.length && <p className="note">Nothing in My recipes fixes this day. Add lighter dishes from All recipes, or change the targets in Settings.</p>}
+        <ul>{fixes.map(f => { const nm = nameOf(f.id, fd); const delta = [fmtD(f.dc, 'carbs'), fmtD(f.dp, 'protein'), fmtD(f.df, 'fibre')].filter(Boolean).join(', ');
+          return <li key={f.slot + f.id}><div><small>{SLOTN[f.slot]}</small><span><s>{nameOf(f.from || '', fd)}</s> → <b>{nm}</b></span>{delta && <em>{delta}</em>}</div>
+            {!saved && <button className="btn p" onClick={() => onPick(d, f.slot, f.id, nm)}>Use this</button>}</li> })}</ul>
+        <button className="lnk" onClick={() => setShow(false)}>Hide</button></>}
+  </div>;
 }

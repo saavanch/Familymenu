@@ -93,3 +93,12 @@ export function hideLoader() {
   setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), 600) }, seen ? 100 : Math.max(0, 1400 - performance.now()));
 }
 export function Ready() { useEffect(() => { hideLoader() }, []); return null }
+
+/** Text size for easier reading (whole app scales: text, buttons and spacing). */
+export const TEXT_SIZES: [string, string, number][] = [['normal', 'Normal', 1], ['large', 'Large', 1.15], ['xl', 'Extra large', 1.3]];
+export function applyTextSize(k: string) { const z = TEXT_SIZES.find(t => t[0] === k)?.[2] || 1; (document.documentElement.style as any).zoom = z === 1 ? '' : String(z); document.documentElement.dataset.size = k }
+export function useTextSize() {
+  const [size, setSize] = useState<string>(() => { try { return localStorage.getItem('familymenu.size') || 'normal' } catch { return 'normal' } });
+  useEffect(() => { applyTextSize(size); try { localStorage.setItem('familymenu.size', size) } catch { /* private mode */ } }, [size]);
+  return [size, setSize] as const;
+}

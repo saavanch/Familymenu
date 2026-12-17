@@ -204,6 +204,35 @@ function addAlts(P: Plan, E: Env, only?: [number, Slot]) {
     if (Object.keys(keep).length) day.alt = keep; else delete day.alt });
 }
 
+/* ---------- one-tap fixes for a day that is off target ---------- */
+export interface Fix { slot: Slot; id: string; from: string | null; dp: number; dc: number; df: number; gain: number }
+/** Swaps from the family's own recipes that bring a day closer to its targets, best first. */
+export function suggestFixes(inp: PlanInput, plan: Plan, d: number, max = 4): Fix[] {
+  const E = makeEnv(inp, 'fix' + d); const { L, lib, st } = E; const day = plan[d]; if (!day) return [];
+  const t0 = totals(day, lib, st); const b0 = bad(t0, st); if (!flags(t0, st).length) return [];
+  const out: Fix[] = []; const cap = st.treatCap ?? 2;
+  for (const slot of ['lunch', 'bf', 'snack', 'fruit', 'drink'] as Slot[]) {
+    const ctx = countCtx(plan, d, slot, L); const cur: any = slot === 'lunch' ? day.lunch?.main : day[slot]; if (!cur) continue;
+    let list: Item[];
+    if (slot === 'fruit') list = lib.fruits.filter(x => lib.enabled(x.id)) as any;
+    else if (slot === 'drink') list = lib.drinks.filter(x => lib.enabled(x.id)) as any;
+    else if (slot === 'lunch') { const m = L[cur]; list = Object.values(L).filter(x => x.type === m?.type && lib.enabled(x.id) && (x.goes === m.goes || (['R', 'T', 'E'].includes(m.goes) && x.goes === 'E') || (m.goes === 'E' && ['R', 'T'].includes(x.goes) && (x.goes === 'R' ? !!day.lunch?.rice : !!day.lunch?.bread)))) }
+    else { const spDay = slot === 'snack' && (st.anchors.sprouts || []).includes(d); list = Object.values(L).filter(x => x.type === (slot === 'bf' ? 'b' : 's') && lib.enabled(x.id) && (!spDay || has(x, 'sp'))) }
+    const res: Fix[] = [];
+    for (const x of list) { if (x.id === cur) continue; if (slot !== 'drink' && ctx.used[x.id] && !has(x as any, 'basic')) continue; if ((x.tags || []).includes('tr') && ctx.treats >= cap) continue;
+      const nd: Day = slot === 'lunch' ? { ...day, lunch: { ...day.lunch, main: x.id } } : { ...day, [slot]: x.id };
+      const t = totals(nd, lib, st); const b = bad(t, st); if (b > b0 - .02) continue;
+      res.push({ slot, id: x.id, from: cur, dp: t.p - t0.p, dc: t.c - t0.c, df: t.f - t0.f, gain: b0 - b }) }
+    out.push(...res.sort((a, b) => b.gain - a.gain).slice(0, 2)) }
+  return out.sort((a, b) => b.gain - a.gain).slice(0, max);
+}
+/** Put a chosen dish into one slot (keeps the rest of the day), and refresh second dishes for mixed food rules. */
+export function applyPick(inp: PlanInput, plan: Plan, d: number, slot: Slot, id: string): Plan {
+  const E = makeEnv(inp, 'pick' + d + slot + id); const P = clone(plan);
+  if (slot === 'lunch') P[d].lunch = { ...(P[d].lunch || {}), main: id }; else (P[d] as any)[slot] = id;
+  if (P[d].alt && slot in P[d].alt!) delete (P[d].alt as any)[slot]; addAlts(P, E, [d, slot]); return P;
+}
+
 /** Build a week. Locked slots are copied from prevPlan. */
 export function generate(inp: PlanInput, regen = 0, locks: string[] = [], prevPlan: Plan | null = null): Plan {
   const E = makeEnv(inp, String(regen)); const P: Plan = Array.from({ length: 6 }, () => ({}));

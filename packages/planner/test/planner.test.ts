@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit } from '../src';
+import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit, suggestFixes, applyPick } from '../src';
 import starter from '../../catalogue/src/starter.json';
 
 const lib: Library = { dishes: Object.fromEntries((starter as any).dishes.map((d: any) => [d.id, d])), fruits: (starter as any).fruits, drinks: (starter as any).drinks, enabled: () => true };
@@ -80,4 +80,13 @@ describe('pieces and grams', () => {
     expect(inUnit('banana', 360, 'g', 'pc')).toEqual({ q: 3, u: 'pc' }); expect(inUnit('onion', 2, 'pc', 'g')).toEqual({ q: 300, u: 'g' }); expect(inUnit('rice', 500, 'g', 'pc')).toEqual({ q: 500, u: 'g' }) });
   it('pantry stock in pieces covers a need in grams', () => { const r = applyPantry([{ key: 'banana|g', n: 'banana', u: 'g', q: 480, cat: 'fruit', from: [] }], [{ name: 'banana', unit: 'pc', qty: 3 }]);
     expect(r[0].stock).toBe(360); expect(r[0].need).toBe(120) });
+});
+
+describe('one-tap fixes', () => {
+  it('every suggestion improves the day and applying it keeps the rest', () => { let seen = 0;
+    for (const r of SEEDS.slice(0, 30)) { const P = generate(input(), r); P.forEach((day, d) => { const fx = suggestFixes(input(), P, d);
+      for (const f of fx) { seen++; const np = applyPick(input(), P, d, f.slot, f.id); const t0 = totals(P[d], lib, S), t1 = totals(np[d], lib, S);
+        expect(flags(t1, S).length <= flags(t0, S).length || t1.c < t0.c || t1.p > t0.p || t1.f > t0.f).toBe(true);
+        expect(np.filter((_, i) => i !== d)).toEqual(P.filter((_, i) => i !== d)) } }) }
+    expect(seen).toBeGreaterThan(0) });
 });

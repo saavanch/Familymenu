@@ -51,10 +51,11 @@ export function ShopView() {
     } catch (e) { toast('Could not remove: ' + (e as Error).message) } finally { setGone(new Set()) }
   }
   async function setAmount(i: ShopItem, q: number | null) {
+    qc.setQueryData(['shop_edits', fid, ws], (o: Record<string, number> = {}) => { const n = { ...o }; if (q == null) delete n[i.key]; else n[i.key] = q; return n });
     const { error } = q == null ? await supabase.from('shop_edits').delete().eq('family_id', fid).eq('week_start', ws).eq('item_key', i.key)
       : await supabase.from('shop_edits').upsert({ family_id: fid, week_start: ws, item_key: i.key, qty: Math.round(q * 100) / 100, updated_at: new Date().toISOString() });
     if (error) return toast('Could not save: ' + error.message); await qc.invalidateQueries({ queryKey: ['shop_edits', fid, ws] }) }
-  async function setUnit(i: ShopItem, u: 'g' | 'pc') { await savePref(fid, i.n, u); await qc.invalidateQueries({ queryKey: ['family', fid] }) }
+  function setUnit(i: ShopItem, u: 'g' | 'pc') { savePref(fid, i.n, u, qc) }
   const toggle = (k: string) => setSel(s => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n });
 
   async function copy() {

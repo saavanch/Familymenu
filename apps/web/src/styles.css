@@ -463,3 +463,29 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .qedit .lnk{border:0;background:none;color:var(--pri);font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:0}
 .scope-note{margin:-2px 0 10px;font-size:13px}
 .seg button small{opacity:.65;font-weight:600;margin-left:4px}
+/* ---- easier to tap (also for older eyes and hands): every control at least 44px ---- */
+.ib{width:44px;height:44px}
+.ib .i{width:22px;height:22px}
+.seg button,.filters button,.toggles button,.statechips button{min-height:44px;font-size:15px;padding:9px 16px}
+.dietrow .toggles button{padding:9px 14px}
+.btn{min-height:46px;font-size:15px}
+.btn.sm{min-height:44px;padding:8px 14px;font-size:15px}
+.cb{width:32px;height:32px;border-radius:10px}
+.cb::before{content:'';position:absolute;inset:-8px}
+.cb{position:relative}
+.unit-sw{padding:3px;gap:3px;border:1.5px solid var(--line)}
+.unit-sw button{min-width:44px;min-height:38px;font-size:14px;padding:6px 10px;border-radius:8px}
+.pq{min-height:46px}
+.pq input{font-size:16px;width:70px}
+.lnk{min-height:40px;font-size:14px}
+.row small,.rc .ty,.slot small,.note{font-size:13px}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+/* one-tap fixes */
+.fixes{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+.fixes h4{margin:0 0 6px;font-size:15px}
+.fixes ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fixes li{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:14px;padding:10px 12px}
+.fixes li>div{display:grid;gap:2px;font-size:15px}.fixes li small{color:var(--mute);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.fixes li s{color:var(--mute)}.fixes li em{font-style:normal;color:var(--pri);font-weight:700;font-size:13px}
+.fixbtn{width:100%;justify-content:center}

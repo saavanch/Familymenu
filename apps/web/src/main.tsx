@@ -1,3 +1,5 @@
+import { applyTextSize } from './lib/ui';
+try { applyTextSize(localStorage.getItem('familymenu.size') || 'normal') } catch { /* private mode */ }
 import '@fontsource/fredoka/latin-500.css';
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/nunito/latin-400.css';

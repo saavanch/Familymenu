@@ -4,11 +4,11 @@ import { DAY_NAMES, portions } from '@family-menu/planner';
 import { useApp } from '../App';
 import { supabase, callFn } from '../lib/supabase';
 import { discardDrafts } from '../lib/data';
-import { Icon, useTheme, useStyle, useToast } from '../lib/ui';
+import { Icon, useTheme, useStyle, useToast, useTextSize, TEXT_SIZES } from '../lib/ui';
 import { WhoAmI } from './People';
 
 export function SettingsView() {
-  const app = useApp(); const { fd, fid, admin } = app; const toast = useToast(); const qc = useQueryClient(); const [theme, setTheme] = useTheme(); const [style, setStyle] = useStyle();
+  const app = useApp(); const { fd, fid, admin } = app; const toast = useToast(); const qc = useQueryClient(); const [theme, setTheme] = useTheme(); const [style, setStyle] = useStyle(); const [size, setSize] = useTextSize();
   const st = fd.settingsRow; const dis = !admin;
   async function upd(patch: any, msg = 'Settings saved. Draft weeks will regenerate.') {
     qc.setQueryData(['family', fid], (o: any) => o && { ...o, settingsRow: { ...o.settingsRow, ...patch } });
@@ -28,6 +28,8 @@ export function SettingsView() {
     <div className="set">
       <section className="card"><h2>Appearance</h2><p>Applies on this device. System follows your phone or computer setting.</p>
         <div className="seg" role="group" aria-label="Theme" style={{ justifySelf: 'start' }}>{[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{l}</button>)}</div>
+        <p style={{ margin: '6px 0 0' }}>Text size</p>
+        <div className="seg big" role="group" aria-label="Text size">{TEXT_SIZES.map(([k, l]) => <button key={k} aria-pressed={size === k} onClick={() => setSize(k)} style={{ fontSize: k === 'xl' ? 18 : k === 'large' ? 16 : 14 }}>{l}</button>)}</div>
         <p style={{ margin: '6px 0 0' }}>Style</p>
         <div className="style-pick" role="group" aria-label="Style">{[['clean', 'Clean', 'Simple type, quiet cards'], ['tactile', 'Tactile', 'Rounded type, ribbons and doodles'], ['feast', 'Feast', 'Bold orange, like a food app'], ['thali', 'Thali', 'Warm brass and banana-leaf tones']].map(([k, l, d]) => <button key={k} className={'sp sp-' + k} aria-pressed={style === k} onClick={() => setStyle(k)}><b>{l}</b><small>{d}</small></button>)}</div></section>
       {admin && <section className="card"><h2>Family taste</h2>{fd.settingsRow?.taste?.summary ? <p>{fd.settingsRow.taste.summary}</p> : <p>Where you're from, food rules, cuisines, favourites and what the cook likes. Menus, swaps and the recipe list follow it.</p>}
