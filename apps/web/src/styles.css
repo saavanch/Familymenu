@@ -333,3 +333,4 @@ img.art.photo{display:block;object-fit:contain;filter:drop-shadow(0 14px 14px rg
 @media (max-width:640px){.tr2{grid-template-columns:1fr 1fr}}
 @media (max-width:719px){nav.tabs button span{font-size:10.5px}nav.tabs button{padding-inline:2px}}
 .days>.sunday{align-self:start}
+.sh-top img.hero{width:min(260px,62%);height:auto;aspect-ratio:1;display:block;margin:-8px auto -14px;position:relative;z-index:1}
