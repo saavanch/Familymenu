@@ -316,23 +316,35 @@ export function qty(q: number, u: string) {
   return q + ' ' + u;
 }
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-export interface PrepList { sun: { t: string; from: string[] }[]; eve: { lab: string; d: number; items: { t: string; from: string[] }[] }[]; gen: [string, string][] }
+export interface PrepNeed { n: string; q: number; u: string }
+export interface PrepTask { t: string; from: string[]; ids: string[]; need: PrepNeed[] }
+export interface PrepGen { t: string; sub: string; need: PrepNeed[]; ids: string[] }
+export interface PrepList { sun: PrepTask[]; eve: { lab: string; d: number; items: PrepTask[] }[]; gen: PrepGen[] }
 export function prep(plan: Plan, lib: Library, s: Settings): PrepList {
-  const L = lib.dishes, sun: Record<string, Set<string>> = {}, eve: Record<string, { d: number; items: Record<string, Set<string>> }> = {};
+  const L = lib.dishes; type Acc = { from: Set<string>; ids: Set<string>; need: Record<string, PrepNeed> };
+  const sun: Record<string, Acc> = {}, eve: Record<string, { d: number; items: Record<string, Acc> }> = {};
+  const P = portions(s), ds = +s.dinnerShare; const mult = (x: Dish) => P * (['l', 'w', 'r', 'br', 'sd'].includes(x.type) ? 1 + ds : 1);
+  const acc = (): Acc => ({ from: new Set(), ids: new Set(), need: {} });
+  // which of the dish's ingredients a prep step is about ("Soak the urad dal and rice" → urad dal, idli rice), for this family's portions
+  const touch = (a: Acc, x: Dish, t: string) => { a.from.add(x.name); a.ids.add(x.id); const tl = t.toLowerCase();
+    for (const i of x.ing) { const n = i.n.toLowerCase(); const last = n.split(' ').pop() || n; if (!(tl.includes(n) || (last.length >= 4 && new RegExp('\\b' + last.replace(/s$/, '') + 's?\\b').test(tl)))) continue;
+      let u: string = i.u, q = i.q * mult(x); if (u === 'tbsp') { u = 'tsp'; q *= 3 } const k = n + '|' + u; (a.need[k] ??= { n: i.n, q: 0, u }).q += q } };
   plan.forEach((day, d) => { const ids = [day.bf, day.snack, ...(['main', 'rice', 'bread', 'side'] as const).map(k => day.lunch?.[k]), day.alt?.bf, day.alt?.lunch, day.alt?.snack].filter(Boolean) as string[];
     for (const id of ids) { const x = L[id]; if (!x) continue; for (const p of x.prep || []) {
-      if (p.k === 'S') (sun[p.t] ??= new Set()).add(x.name);
-      else { const lab = (d === 0 ? 'Sunday' : DAY_NAMES[d - 1]) + ' evening, for ' + DAY_NAMES[d]; const g = (eve[lab] ??= { d, items: {} }); (g.items[p.t] ??= new Set()).add(x.name) } } } });
-  const items = shopping(plan, lib, s), hasI = (n: string) => items.some(i => i.n.toLowerCase().includes(n)), gen: [string, string][] = [];
+      if (p.k === 'S') touch(sun[p.t] ??= acc(), x, p.t);
+      else { const lab = (d === 0 ? 'Sunday' : DAY_NAMES[d - 1]) + ' evening, for ' + DAY_NAMES[d]; const g = (eve[lab] ??= { d, items: {} }); touch(g.items[p.t] ??= acc(), x, p.t) } } } });
+  const items = shopping(plan, lib, s), hasI = (n: string) => items.some(i => i.n.toLowerCase().includes(n)), gen: PrepGen[] = [];
+  const amt = (re: RegExp): PrepNeed[] => items.filter(i => re.test(i.n.toLowerCase())).map(i => ({ n: i.n, q: i.q, u: i.u }));
   const ckDays = plan.map((day, d) => dayIds(day).some(id => has(L[id], 'ck')) ? DAY_NAMES[d].slice(0, 3) : null).filter(Boolean);
-  if (ckDays.length) gen.push(['Portion the chicken by cooking day', ckDays.join(', ')]);
-  if (hasI('coconut')) gen.push(['Grate the coconut and freeze in daily portions', '']);
-  if (hasI('ginger') && hasI('garlic')) gen.push(['Make ginger-garlic paste for the week', '']);
-  const ch = [...new Set(plan.flatMap(day => [day.bf, day.snack, day.lunch?.main].flatMap(id => (id && L[id]?.chut) || [])))].map(id => L[id]?.name).filter(Boolean);
-  if (ch.length) gen.push(["Make the week's chutneys", ch.join(', ')]);
-  if (hasI('onion')) gen.push(['Peel onions for the week', '']);
-  if (['coriander leaves', 'mint leaves', 'curry leaves', 'methi leaves', 'moringa leaves'].some(hasI)) gen.push(['Wash, dry and store the greens', '']);
-  return { sun: Object.entries(sun).map(([t, f]) => ({ t, from: [...f] })), eve: Object.entries(eve).sort((a, b) => a[1].d - b[1].d).map(([lab, g]) => ({ lab, d: g.d, items: Object.entries(g.items).map(([t, f]) => ({ t, from: [...f] })) })), gen };
+  if (ckDays.length) gen.push({ t: 'Portion the chicken by cooking day', sub: ckDays.join(', '), need: amt(/^chicken/), ids: [] });
+  if (hasI('coconut')) gen.push({ t: 'Grate the coconut and freeze in daily portions', sub: '', need: amt(/^(grated )?coconut$/), ids: [] });
+  if (hasI('ginger') && hasI('garlic')) gen.push({ t: 'Make ginger-garlic paste for the week', sub: '', need: amt(/^(ginger|garlic)$/), ids: [] });
+  const chIds = [...new Set(plan.flatMap(day => [day.bf, day.snack, day.lunch?.main].flatMap(id => (id && L[id]?.chut) || [])))].filter(id => L[id]);
+  if (chIds.length) gen.push({ t: "Make the week's chutneys", sub: chIds.map(id => L[id].name).join(', '), need: [], ids: chIds });
+  if (hasI('onion')) gen.push({ t: 'Peel onions for the week', sub: '', need: amt(/^onions?$/), ids: [] });
+  if (['coriander leaves', 'mint leaves', 'curry leaves', 'methi leaves', 'moringa leaves'].some(hasI)) gen.push({ t: 'Wash, dry and store the greens', sub: '', need: amt(/leaves$/), ids: [] });
+  const out = (o: Record<string, Acc>) => Object.entries(o).map(([t, a]) => ({ t, from: [...a.from], ids: [...a.ids], need: Object.values(a.need) }));
+  return { sun: out(sun), eve: Object.entries(eve).sort((a, b) => a[1].d - b[1].d).map(([lab, g]) => ({ lab, d: g.d, items: out(g.items) })), gen };
 }
 
 /** Week summary for the glance row. */

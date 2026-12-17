@@ -555,3 +555,16 @@ button:active{transform:scale(.97)}
 .fab{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));z-index:40;display:inline-flex;align-items:center;gap:8px;min-height:58px;padding:0 22px 0 18px;border-radius:99px;background:var(--pri);color:var(--on,#fff);font-weight:800;font-size:16px;box-shadow:0 10px 26px rgb(0 0 0/.22)}
 .fab .i{width:24px;height:24px}
 .fab:active{transform:scale(.96)}
+/* ---- prep: each job with its amounts and recipes ---- */
+.pprog{display:flex;align-items:center;gap:12px;margin-bottom:16px;color:var(--mute);font-weight:700;font-size:15px}
+.ptask{display:flex;gap:14px;padding:14px 8px;border-bottom:1px solid var(--line);align-items:flex-start}
+.ptask:last-child{border-bottom:0}
+.ptask .cb{margin-top:2px}
+.pbody{flex:1;min-width:0}
+.pt{margin:0;font-size:17px;font-weight:700;line-height:1.35}
+.ptask.done .pt{color:var(--mute);text-decoration:line-through}
+.pneed{list-style:none;margin:8px 0 0;padding:8px 12px;background:var(--soft);border-radius:12px;display:grid;gap:4px}
+.pneed li{display:flex;justify-content:space-between;gap:12px;font-size:15px}.pneed b{font-variant-numeric:tabular-nums}
+.psub{margin:6px 0 0;color:var(--mute);font-size:14px}
+.pfor{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}.pfor>span{color:var(--mute);font-size:14px;font-weight:600}
+.pfor .dn{min-height:40px;display:inline-flex;align-items:center;gap:4px}.pfor .dn .i{width:16px;height:16px}
