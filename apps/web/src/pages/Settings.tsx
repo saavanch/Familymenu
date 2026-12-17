@@ -29,7 +29,9 @@ export function SettingsView() {
       <section className="card"><h2>Appearance</h2><p>Applies on this device. System follows your phone or computer setting.</p>
         <div className="seg" role="group" aria-label="Theme" style={{ justifySelf: 'start' }}>{[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => <button key={k} aria-pressed={theme === k} onClick={() => setTheme(k)}>{l}</button>)}</div>
         <p style={{ margin: '6px 0 0' }}>Style</p>
-        <div className="style-pick" role="group" aria-label="Style">{[['clean', 'Clean', 'Simple type, quiet cards'], ['tactile', 'Tactile', 'Handwritten, ribbons and doodles']].map(([k, l, d]) => <button key={k} className={'sp sp-' + k} aria-pressed={style === k} onClick={() => setStyle(k)}><b>{l}</b><small>{d}</small></button>)}</div></section>
+        <div className="style-pick" role="group" aria-label="Style">{[['clean', 'Clean', 'Simple type, quiet cards'], ['tactile', 'Tactile', 'Rounded type, ribbons and doodles'], ['feast', 'Feast', 'Bold orange, like a food app'], ['thali', 'Thali', 'Warm brass and banana-leaf tones']].map(([k, l, d]) => <button key={k} className={'sp sp-' + k} aria-pressed={style === k} onClick={() => setStyle(k)}><b>{l}</b><small>{d}</small></button>)}</div></section>
+      {admin && <section className="card"><h2>Family taste</h2>{fd.settingsRow?.taste?.summary ? <p>{fd.settingsRow.taste.summary}</p> : <p>Where you're from, food rules, cuisines, favourites and what the cook likes. Menus, swaps and the recipe list follow it.</p>}
+        <div><button className="btn" onClick={() => app.go('setup' as any)}><Icon n="edit" />Change family taste</button></div></section>}
       <WhoAmI />
       <section className="card"><h2>Household portions</h2><p>Diners are the people who eat, not app users. Total: <b style={{ color: 'var(--ink)' }}>{portions(fd.settings).toFixed(2)}</b> adult portions.</p>
         <div className="diner"><span className="h">Who</span><span className="h">Age</span><span className="h">Portion</span><span /></div>

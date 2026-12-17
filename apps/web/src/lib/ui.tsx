@@ -16,6 +16,7 @@ const IC: Record<string, string> = {
   pot: '<path d="M4 10h16v3a8 8 0 0 1-16 0z"/><path d="M2 10h20M9 6c0-1 1-1.5 1-2.5M14 6c0-1 1-1.5 1-2.5"/>', heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
   box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>', camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   shield: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>', share: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>', play: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>', chef: '<path d="M7 14a4 4 0 1 1 1.5-7.7A4 4 0 0 1 16 6.5 3.5 3.5 0 1 1 17 13.5V19H7z"/><path d="M7 16h10"/>', sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>'
 };
 export const Icon = ({ n }: { n: string }) => <svg className="i" viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: IC[n] }} />;
@@ -24,15 +25,17 @@ export const Art = ({ svg, className }: { svg: string; className?: string }) => 
 
 if (typeof document !== 'undefined' && !document.getElementById('art-css')) { const s = document.createElement('style'); s.id = 'art-css'; s.textContent = ART_CSS; document.head.appendChild(s) }
 
-export const CV: Record<string, [string, string]> = { b: ['--b', '--bk'], l: ['--l', '--lk'], w: ['--w', '--wk'], s: ['--s', '--sk'], sd: ['--sd', '--sdk'], r: ['--r', '--rk'], br: ['--br', '--brk'], c: ['--c', '--ck'], fr: ['--fr', '--frk'], dr: ['--dr', '--drk'] };
+export const CV: Record<string, [string, string]> = { b: ['--b', '--bk'], l: ['--l', '--lk'], w: ['--w', '--wk'], s: ['--s', '--sk'], sd: ['--sd', '--sdk'], r: ['--r', '--rk'], br: ['--br', '--brk'], c: ['--c', '--ck'], fr: ['--fr', '--frk'], dr: ['--dr', '--drk'], so: ['--r', '--rk'], ds: ['--w', '--wk'], sa: ['--c', '--ck'] };
 export const col = (t: string) => { const [a, b] = CV[t] || ['--soft', '--mute']; return { ['--t' as any]: `var(${a})`, ['--k' as any]: `var(${b})` } as React.CSSProperties };
 
 /* ---------- toast ---------- */
-const ToastCtx = createContext<(m: string) => void>(() => { });
+type ToastAction = { label: string; run: () => void };
+const ToastCtx = createContext<(m: string, action?: ToastAction) => void>(() => { });
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [msg, setMsg] = useState(''); const [show, setShow] = useState(false); const t = useRef<number>();
-  const toast = useCallback((m: string) => { setMsg(m); setShow(true); clearTimeout(t.current); t.current = window.setTimeout(() => setShow(false), 2600) }, []);
-  return <ToastCtx.Provider value={toast}>{children}<div className={'toast' + (show ? ' show' : '')} role="status" aria-live="polite">{msg}</div></ToastCtx.Provider>;
+  const [msg, setMsg] = useState(''); const [act, setAct] = useState<ToastAction | null>(null); const [show, setShow] = useState(false); const t = useRef<number>();
+  const toast = useCallback((m: string, action?: ToastAction) => { setMsg(m); setAct(action || null); setShow(true); clearTimeout(t.current); t.current = window.setTimeout(() => setShow(false), action ? 5000 : 2600) }, []);
+  return <ToastCtx.Provider value={toast}>{children}<div className={'toast' + (show ? ' show' : '') + (act ? ' has-act' : '')} role="status" aria-live="polite"><span>{msg}</span>
+    {act && <button type="button" onClick={() => { act.run(); setShow(false) }}>{act.label}</button>}</div></ToastCtx.Provider>;
 }
 export const useToast = () => useContext(ToastCtx);
 

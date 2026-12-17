@@ -1,0 +1,329 @@
+# name | type | goes | cuisine | region | tags
+# types: b breakfast, l lunch main, w weekend special, s snack, sd side, r rice dish, br bread, c chutney, so soup, ds dessert, sa sauce/dip
+# goes (lunch mains): R rice, T roti, E either, S complete meal, solo rice-as-main
+## Kerala
+Malabar chicken biryani|w|S|Kerala|Kerala|ck,tr
+Thalassery chicken biryani|w|S|Kerala|Kerala|ck,tr
+Kerala mutton biryani|w|S|Kerala|Kerala|tr
+Kerala prawn biryani|w|S|Kerala|Kerala|fi,tr
+Kerala chicken stew|l|E|Kerala|Kerala|ck,ap,sd,rh
+Kerala vegetable stew|l|E|Kerala|Kerala|ap,sd,lt
+Nadan chicken curry|l|R|Kerala|Kerala|ck,sd,rh
+Kerala beef roast|l|E|Kerala|Kerala|sd,rh
+Kerala fish curry (Kudampuli)|l|R|Kerala|Kerala|fi,sd,rh
+Fish moilee|l|R|Kerala|Kerala|fi,sd
+Karimeen pollichathu|w|R|Kerala|Kerala|fi
+Kerala egg curry|l|E|Kerala|Kerala|eg,sd,ap
+Thoran (cabbage)|sd||Kerala|Kerala|sd,lt
+Olan|sd||Kerala|Kerala|sd,lt
+Kalan|l|R|Kerala|Kerala|sd,ca
+Erissery|l|R|Kerala|Kerala|sd
+Moru curry|l|R|Kerala|Kerala|sd,ca,lt
+Sambar (Kerala style)|l|R|Kerala|Kerala|sd,rh
+Kerala parotta|br||Kerala|Kerala|tr
+Ela ada|s||Kerala|Kerala|sd
+Unniyappam|s||Kerala|Kerala|sd,tr,kid
+Pazham pori|s||Kerala|Kerala|sd,tr,kid
+Kerala pal payasam|ds||Kerala|Kerala|ca
+Ada pradhaman|ds||Kerala|Kerala|tr
+Malabar pathiri|br||Kerala|Kerala|sd
+Kozhi nirachathu|w|S|Kerala|Kerala|ck,tr
+Kappa and meen curry|w|S|Kerala|Kerala|fi
+## Tamil Nadu / Chettinad
+Chettinad chicken curry|l|E|Chettinad|Tamil Nadu|ck,sd,rh
+Chicken Chettinad pepper fry|sd||Chettinad|Tamil Nadu|ck,sd
+Chettinad mutton kuzhambu|l|R|Chettinad|Tamil Nadu|sd,rh
+Ambur chicken biryani|w|S|Tamil|Tamil Nadu|ck,tr
+Dindigul mutton biryani|w|S|Tamil|Tamil Nadu|tr
+Vatha kuzhambu|l|R|Tamil|Tamil Nadu|sd,rh
+Mor kuzhambu|l|R|Tamil|Tamil Nadu|sd,ca,lt
+Kara kuzhambu|l|R|Tamil|Tamil Nadu|sd,rh
+Poricha kootu|sd||Tamil|Tamil Nadu|sd
+Beans poriyal|sd||Tamil|Tamil Nadu|sd,lt
+Ven pongal|b||Tamil|Tamil Nadu|sd,kid
+Sakkarai pongal|ds||Tamil|Tamil Nadu|sd,tr
+Rava dosa|b||Tamil|Tamil Nadu|sd
+Adai|b||Tamil|Tamil Nadu|sd,ir
+Kuzhi paniyaram|b||Tamil|Tamil Nadu|sd,bt,kid
+Lemon rice|r|solo|Tamil|Tamil Nadu|sd,lt
+Tamarind rice (puliyodarai)|r|solo|Tamil|Tamil Nadu|sd
+Curd rice|r|solo|Tamil|Tamil Nadu|sd,ca,lt
+Tomato rice|r|solo|Tamil|Tamil Nadu|sd
+Medu vada|s||Tamil|Tamil Nadu|sd,tr,bt
+Sambar vada|s||Tamil|Tamil Nadu|sd,tr
+Kothu parotta|w|S|Tamil|Tamil Nadu|eg,tr
+Chicken 65|s||Tamil|Tamil Nadu|ck,tr
+Tomato chutney|c||Tamil|Tamil Nadu|sd
+Coconut chutney|c||Tamil|Tamil Nadu|sd
+## Karnataka / Udupi / Mangalore / Kodava
+Bisi bele bath|r|solo|Karnataka|Karnataka|sd,ir,rh
+Vangi bath|r|solo|Karnataka|Karnataka|sd
+Mysore masala dosa|b||Karnataka|Karnataka|sd,bt
+Set dosa|b||Karnataka|Karnataka|sd,bt,kid
+Neer dosa with chicken curry|w|S|Mangalorean|Karnataka|ck
+Chicken sukka (Mangalore)|sd||Mangalorean|Karnataka|ck,sd
+Chicken ghee roast (Mangalore)|w|E|Mangalorean|Karnataka|ck,tr
+Kori rotti|w|S|Mangalorean|Karnataka|ck
+Mangalore fish curry|l|R|Mangalorean|Karnataka|fi,sd,rh
+Fish rava fry|sd||Mangalorean|Karnataka|fi
+Kundapura chicken curry|l|R|Mangalorean|Karnataka|ck,sd
+Udupi sambar|l|R|Udupi|Karnataka|sd,rh
+Udupi rasam|so||Udupi|Karnataka|sd,lt
+Mangalore buns|b||Mangalorean|Karnataka|sd,tr
+Goli baje|s||Mangalorean|Karnataka|sd,tr
+Ragi mudde with saaru|l|S|Karnataka|Karnataka|ir,ca
+Ragi dosa|b||Karnataka|Karnataka|ir,ca
+Akki rotti|b||Karnataka|Karnataka|sd
+Pandi curry (Kodava pork curry)|w|R|Kodava|Karnataka|
+Kadambuttu|b||Kodava|Karnataka|
+Maddur vada|s||Karnataka|Karnataka|tr
+Mysore pak|ds||Karnataka|Karnataka|tr
+## Andhra / Telangana / Hyderabad
+Hyderabadi chicken dum biryani|w|S|Hyderabadi|Telangana|ck,tr
+Hyderabadi mutton dum biryani|w|S|Hyderabadi|Telangana|tr
+Hyderabadi veg dum biryani|w|S|Hyderabadi|Telangana|tr
+Mirchi ka salan|sd||Hyderabadi|Telangana|sd
+Bagara baingan|l|R|Hyderabadi|Telangana|sd
+Haleem|w|S|Hyderabadi|Telangana|tr
+Double ka meetha|ds||Hyderabadi|Telangana|tr
+Qubani ka meetha|ds||Hyderabadi|Telangana|tr
+Andhra chicken curry|l|R|Andhra|Andhra Pradesh|ck,sd,rh
+Gongura mutton|l|R|Andhra|Andhra Pradesh|ir
+Gongura pachadi|c||Andhra|Andhra Pradesh|ir
+Pesarattu|b||Andhra|Andhra Pradesh|sd,ir
+Andhra pappu (dal)|l|R|Andhra|Andhra Pradesh|sd,rh
+Gutti vankaya curry|l|R|Andhra|Andhra Pradesh|sd
+Pulihora|r|solo|Andhra|Andhra Pradesh|sd
+Royyala iguru (prawn fry)|sd||Andhra|Andhra Pradesh|fi
+Natu kodi pulusu|l|R|Andhra|Andhra Pradesh|ck
+Punugulu|s||Andhra|Andhra Pradesh|tr,bt
+## Punjab / Delhi / North
+Butter chicken|l|T|Punjabi|Punjab|ck,nd,rh
+Chicken tikka masala|l|T|Punjabi|Punjab|ck,nd,rh
+Tandoori chicken|w|T|Punjabi|Punjab|ck,nd
+Amritsari fish fry|s||Punjabi|Punjab|fi,nd,tr
+Sarson ka saag with makki di roti|w|S|Punjabi|Punjab|nd,ir,ca
+Chole bhature|w|S|Punjabi|Punjab|nd,tr
+Pindi chole|l|E|Punjabi|Punjab|nd,ir,rh
+Rajma masala|l|R|Punjabi|Punjab|nd,ir,rh
+Dal makhani|l|E|Punjabi|Punjab|nd,ca,rh
+Kadhi pakora|l|R|Punjabi|Punjab|nd,ca
+Paneer butter masala|l|T|Punjabi|Punjab|pn,nd,ca,rh
+Palak paneer|l|T|Punjabi|Punjab|pn,nd,ir,ca
+Kadai paneer|l|T|Punjabi|Punjab|pn,nd,ca
+Paneer tikka|s||Punjabi|Punjab|pn,nd,ca
+Matar paneer|l|T|North Indian|Delhi|pn,nd,ca
+Shahi paneer|l|T|Mughlai|Delhi|pn,nd,tr
+Aloo gobi|sd||Punjabi|Punjab|nd,po
+Aloo paratha|b||Punjabi|Punjab|nd,po,kid
+Gobi paratha|b||Punjabi|Punjab|nd
+Paneer paratha|b||Punjabi|Punjab|pn,nd,ca
+Methi thepla|b||Gujarati|Gujarat|nd,ir
+Lachha paratha|br||Punjabi|Punjab|nd,tr
+Butter naan|br||Punjabi|Punjab|nd,tr
+Tandoori roti|br||Punjabi|Punjab|nd
+Jeera aloo|sd||North Indian|Uttar Pradesh|nd,po
+Bhindi masala|sd||North Indian|Delhi|nd
+Baingan bharta|sd||Punjabi|Punjab|nd
+Mix veg curry|l|T|North Indian|Delhi|nd
+Malai kofta|w|T|Mughlai|Delhi|nd,tr
+Dal tadka|l|E|North Indian|Delhi|nd,rh,ir
+Chicken korma|l|T|Mughlai|Delhi|ck,nd,rh
+Mutton rogan josh|w|E|Kashmiri|Jammu and Kashmir|nd
+Kashmiri dum aloo|l|T|Kashmiri|Jammu and Kashmir|nd,po
+Kashmiri yakhni|l|R|Kashmiri|Jammu and Kashmir|nd
+Lucknowi chicken biryani|w|S|Awadhi|Uttar Pradesh|ck,nd,tr
+Galouti kebab|s||Awadhi|Uttar Pradesh|nd,tr
+Nihari|w|E|Mughlai|Delhi|nd,tr
+Aloo puri|b||North Indian|Uttar Pradesh|nd,po,tr
+Bedmi puri with aloo|b||North Indian|Delhi|nd,tr
+Chicken seekh kebab|s||Mughlai|Delhi|ck,nd
+Egg bhurji|b||North Indian|Delhi|eg,nd
+Egg curry (North Indian)|l|E|North Indian|Delhi|eg,nd,rh
+Keema matar|l|T|Mughlai|Delhi|nd,rh
+Raita (boondi)|c||North Indian|Delhi|nd,ca
+Mint chutney|c||North Indian|Delhi|nd
+Gajar ka halwa|ds||Punjabi|Punjab|nd,tr
+Kheer|ds||North Indian|Uttar Pradesh|nd,ca
+Gulab jamun|ds||North Indian|Uttar Pradesh|tr
+Jalebi|ds||North Indian|Uttar Pradesh|tr
+## Rajasthan / Gujarat / Sindh
+Dal baati churma|w|S|Rajasthani|Rajasthan|nd,tr
+Gatte ki sabzi|l|T|Rajasthani|Rajasthan|nd,ca
+Laal maas|w|E|Rajasthani|Rajasthan|nd
+Ker sangri|sd||Rajasthani|Rajasthan|nd
+Pyaaz kachori|s||Rajasthani|Rajasthan|nd,tr
+Bajra roti|br||Rajasthani|Rajasthan|nd,ir
+Gujarati dal|l|R|Gujarati|Gujarat|nd,lt
+Gujarati kadhi|l|R|Gujarati|Gujarat|nd,ca,lt
+Undhiyu|w|T|Gujarati|Gujarat|nd
+Khaman dhokla|s||Gujarati|Gujarat|nd,lt,kid
+Khandvi|s||Gujarati|Gujarat|nd,lt
+Handvo|b||Gujarati|Gujarat|nd
+Sev tameta nu shaak|sd||Gujarati|Gujarat|nd
+Sindhi kadhi|l|R|Sindhi|Sindh|nd,rh
+Sai bhaji|l|R|Sindhi|Sindh|nd,ir
+Dal pakwan|b||Sindhi|Sindh|nd,tr
+## Maharashtra / Goa
+Misal pav|b||Maharashtrian|Maharashtra|sp,tr
+Pav bhaji|w|S|Maharashtrian|Maharashtra|tr,kid
+Vada pav|s||Maharashtrian|Maharashtra|po,tr
+Kanda poha|b||Maharashtrian|Maharashtra|lt,po
+Sabudana khichdi|b||Maharashtrian|Maharashtra|po
+Thalipeeth|b||Maharashtrian|Maharashtra|ir
+Puran poli|ds||Maharashtrian|Maharashtra|tr
+Kolhapuri chicken|l|E|Maharashtrian|Maharashtra|ck
+Malvani chicken (kombdi vade)|w|S|Maharashtrian|Maharashtra|ck,tr
+Bharli vangi|l|T|Maharashtrian|Maharashtra|
+Zunka bhakri|l|S|Maharashtrian|Maharashtra|ir
+Varan bhaat|l|R|Maharashtrian|Maharashtra|lt
+Sol kadhi|so||Malvani|Maharashtra|lt
+Surmai fry|sd||Malvani|Maharashtra|fi
+Prawn koliwada|s||Maharashtrian|Maharashtra|fi,tr
+Goan fish curry|l|R|Goan|Goa|fi,rh
+Goan prawn curry|l|R|Goan|Goa|fi,rh
+Chicken xacuti|l|E|Goan|Goa|ck,rh
+Chicken cafreal|w|E|Goan|Goa|ck
+Pork vindaloo|w|R|Goan|Goa|rh
+Goan sorpotel|w|E|Goan|Goa|rh
+Bebinca|ds||Goan|Goa|tr
+## East and Northeast
+Kosha mangsho|w|E|Bengali|West Bengal|
+Shorshe ilish|l|R|Bengali|West Bengal|fi
+Machher jhol|l|R|Bengali|West Bengal|fi,lt
+Chingri malai curry|w|R|Bengali|West Bengal|fi,tr
+Aloo posto|sd||Bengali|West Bengal|po
+Shukto|sd||Bengali|West Bengal|lt
+Cholar dal|l|E|Bengali|West Bengal|ir
+Luchi|br||Bengali|West Bengal|tr
+Kolkata chicken biryani|w|S|Bengali|West Bengal|ck,po,tr
+Kathi roll|s||Bengali|West Bengal|ck,tr
+Mishti doi|ds||Bengali|West Bengal|ca
+Rasgulla|ds||Bengali|West Bengal|
+Sandesh|ds||Bengali|West Bengal|ca
+Dalma|l|R|Odia|Odisha|ir,lt
+Pakhala bhata|r|solo|Odia|Odisha|lt
+Chhena poda|ds||Odia|Odisha|ca
+Litti chokha|w|S|Bihari|Bihar|ir
+Sattu paratha|b||Bihari|Bihar|ir
+Assamese masor tenga|l|R|Assamese|Assam|fi,lt
+Duck curry (Assamese)|w|R|Assamese|Assam|
+Momos (chicken)|s||Northeast|Sikkim|ck
+Momos (veg)|s||Northeast|Sikkim|
+Thukpa|so||Northeast|Sikkim|lt
+Eromba|sd||Manipuri|Manipur|lt
+Naga pork with bamboo shoot|w|R|Naga|Nagaland|
+## Parsi
+Dhansak|w|R|Parsi|Maharashtra|ir
+Salli boti|w|T|Parsi|Maharashtra|
+Patra ni machhi|w|R|Parsi|Maharashtra|fi
+Akuri|b||Parsi|Maharashtra|eg
+## Indo-Chinese
+Chilli chicken|s||Indo-Chinese|West Bengal|ck,tr
+Chilli paneer|s||Indo-Chinese|West Bengal|pn,tr
+Gobi manchurian|s||Indo-Chinese|West Bengal|tr
+Veg hakka noodles|w|S|Indo-Chinese|West Bengal|kid
+Chicken fried rice|r|solo|Indo-Chinese|West Bengal|ck,eg,kid
+Schezwan fried rice|r|solo|Indo-Chinese|West Bengal|tr
+Hot and sour soup|so||Indo-Chinese|West Bengal|lt
+Sweet corn soup|so||Indo-Chinese|West Bengal|lt,kid
+Manchow soup|so||Indo-Chinese|West Bengal|lt
+Chicken lollipop|s||Indo-Chinese|West Bengal|ck,tr
+## Street food and snacks
+Pani puri|s||Street food|Maharashtra|tr
+Bhel puri|s||Street food|Maharashtra|lt
+Sev puri|s||Street food|Maharashtra|tr
+Dahi puri|s||Street food|Maharashtra|ca
+Samosa|s||Street food|Uttar Pradesh|po,tr
+Aloo tikki chaat|s||Street food|Delhi|po,tr
+Papdi chaat|s||Street food|Delhi|ca,tr
+Onion pakoda|s||Street food|Maharashtra|tr
+Mirchi bajji|s||Street food|Andhra Pradesh|tr
+Bread pakora|s||Street food|Delhi|po,tr
+Masala corn|s||Street food|Maharashtra|kid,lt
+Egg puff|s||Street food|Kerala|eg,tr
+Sprouts chaat|s||Street food|Maharashtra|sp,lt
+Masala peanuts|s||Street food|Maharashtra|lt
+## Soups
+Tomato soup|so||Continental|International|lt,kid
+Cream of mushroom soup|so||Continental|International|lt
+Chicken clear soup|so||Continental|International|ck,lt
+Lentil soup|so||Mediterranean|International|ir,lt
+Minestrone|so||Italian|International|lt
+Pumpkin soup|so||Continental|International|lt,kid
+Broccoli soup|so||Continental|International|lt,ca
+French onion soup|so||French|International|
+Tom yum soup|so||Thai|International|fi,lt
+Miso soup|so||Japanese|International|lt
+Mulligatawny soup|so||Anglo-Indian|International|lt
+Chicken noodle soup|so||American|International|ck,kid
+Rasam (pepper)|so||Tamil|Tamil Nadu|sd,lt
+Dal shorba|so||North Indian|Delhi|nd,lt
+## Sauces and dips
+Marinara sauce|sa||Italian|International|
+Basil pesto|sa||Italian|International|
+Bechamel (white sauce)|sa||French|International|ca
+Alfredo sauce|sa||Italian|International|ca
+Hummus|sa||Middle Eastern|International|ir
+Baba ganoush|sa||Middle Eastern|International|
+Tzatziki|sa||Mediterranean|International|ca
+Guacamole|sa||Mexican|International|
+Salsa (pico de gallo)|sa||Mexican|International|lt
+Schezwan sauce|sa||Indo-Chinese|West Bengal|
+Tamarind chutney|sa||Street food|Delhi|
+Green chutney (chaat)|sa||Street food|Delhi|
+Garlic mayo|sa||Continental|International|kid
+Peanut sauce|sa||Thai|International|
+Teriyaki sauce|sa||Japanese|International|
+BBQ sauce|sa||American|International|kid
+## International mains
+Spaghetti aglio e olio|w|S|Italian|International|lt
+Penne arrabbiata|w|S|Italian|International|kid
+Creamy mushroom pasta|w|S|Italian|International|ca,kid
+Chicken lasagna|w|S|Italian|International|ck,tr
+Margherita pizza (homemade)|w|S|Italian|International|ca,tr,kid
+Mushroom risotto|w|S|Italian|International|
+Chicken burrito bowl|w|S|Mexican|International|ck
+Veg quesadilla|s||Mexican|International|ca,kid
+Chicken tacos|w|S|Mexican|International|ck
+Thai green curry (veg)|l|R|Thai|International|
+Thai green curry (chicken)|l|R|Thai|International|ck
+Pad thai|w|S|Thai|International|eg
+Thai basil chicken|l|R|Thai|International|ck
+Chicken teriyaki rice bowl|w|S|Japanese|International|ck
+Chicken katsu curry|w|S|Japanese|International|ck,tr
+Vegetable ramen|w|S|Japanese|International|eg
+Korean bibimbap|w|S|Korean|International|eg
+Korean fried chicken|s||Korean|International|ck,tr
+Kimchi fried rice|r|solo|Korean|International|eg
+Falafel wrap|w|S|Middle Eastern|International|ir
+Chicken shawarma|w|S|Middle Eastern|International|ck
+Shakshuka|b||Middle Eastern|International|eg
+Greek salad|sd||Mediterranean|International|lt
+Mediterranean quinoa salad|sd||Mediterranean|International|lt,ir
+Grilled chicken with vegetables|l|S|Continental|International|ck,lt
+Chicken stroganoff|l|R|Continental|International|ck
+Fish and chips|w|S|British|International|fi,po,tr
+Shepherd's pie|w|S|British|International|po
+Mac and cheese|w|S|American|International|ca,kid,tr
+Chicken burger (homemade)|w|S|American|International|ck,tr,kid
+Club sandwich|s||American|International|ck,eg
+Pancakes|b||American|International|kid,tr
+French toast (classic)|b||French|International|eg,kid
+Overnight oats|b||Continental|International|lt,ca
+Avocado toast with egg|b||Continental|International|eg,lt
+Veg fried rice (Chinese)|r|solo|Chinese|International|kid
+Kung pao chicken|l|R|Chinese|International|ck
+Mapo tofu|l|R|Chinese|International|
+Stir-fried greens with garlic|sd||Chinese|International|lt,ir
+## Desserts (international)
+Chocolate brownie|ds||American|International|tr,kid
+Banana bread|ds||American|International|kid
+Tiramisu|ds||Italian|International|tr
+Caramel custard|ds||Continental|International|eg,ca
+Fruit custard|ds||Continental|International|ca,kid
+Mango lassi|ds||Punjabi|Punjab|ca
+Rice kheer (payasam)|ds||South Indian|Tamil Nadu|ca
+Semiya payasam|ds||South Indian|Tamil Nadu|ca
+Rava kesari|ds||South Indian|Karnataka|tr
+Coconut ladoo|ds||South Indian|Kerala|kid

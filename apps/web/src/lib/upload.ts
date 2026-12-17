@@ -18,7 +18,7 @@ export async function uploadFamilyPhoto(fid: string, file: File, kind: 'scan' | 
 }
 
 /** Opens the camera or photo picker and resolves with the chosen file (or null). */
-export function pickPhoto(): Promise<File | null> {
-  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+export function pickPhoto(from: 'camera' | 'gallery' = 'gallery'): Promise<File | null> {
+  return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; if (from === 'camera') i.setAttribute('capture', 'environment');
     i.onchange = () => res(i.files?.[0] ?? null); i.addEventListener('cancel', () => res(null)); i.click() });
 }

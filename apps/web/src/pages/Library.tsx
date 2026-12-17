@@ -10,7 +10,7 @@ import { Art, CloseBtn, Icon, col, useSheet, useToast } from '../lib/ui';
 import { pickPhoto, uploadFamilyPhoto } from '../lib/upload';
 import { FavRow } from './People';
 
-export const TYPE: Record<string, string> = { b: 'Breakfast', l: 'Lunch', w: 'Weekend', s: 'Snack', sd: 'Side', r: 'Rice', br: 'Bread', c: 'Chutney', fr: 'Fruit', dr: 'Drink' };
+export const TYPE: Record<string, string> = { b: 'Breakfast', l: 'Lunch', w: 'Weekend', s: 'Snack', sd: 'Side', r: 'Rice', br: 'Bread', c: 'Chutney', so: 'Soup', sa: 'Sauces & dips', ds: 'Dessert', fr: 'Fruit', dr: 'Drink' };
 const TAGN: Record<string, string> = { ck: 'Chicken', pn: 'Paneer', eg: 'Egg', fi: 'Fish', sp: 'Sprouts', tr: 'Treat', rh: 'Reheats well', sd: 'South Indian', nd: 'North Indian', kid: 'Kid-friendly', lt: 'Light', dn: 'Can be dinner', ir: 'Iron-rich', ca: 'Calcium-rich', bt: 'Batter', ap: 'With aapam', basic: 'Basic', po: 'Potato' };
 const ING = /^(.+?)\s+([\d.]+)\s*(g|ml|pc|tsp|tbsp)$/;
 export const typeOf = (id: string, fd: FamilyData) => fd.lib.fruits.some(o => o.id === id) ? 'fr' : fd.lib.drinks.some(o => o.id === id) ? 'dr' : fd.lib.dishes[id]?.type || 'l';
@@ -19,9 +19,10 @@ const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s;
 const refresh = (qc: ReturnType<typeof useQueryClient>, fid: string) => qc.invalidateQueries({ queryKey: ['family', fid] });
 
 export function LibraryView() {
-  const { fd } = useApp(); const { open } = useSheet(); const [tab, setTab] = useState<'dishes' | 'fruits' | 'drinks'>('dishes'); const [type, setType] = useState('all'); const [cui, setCui] = useState('all'); const [q, setQ] = useState('');
+  const { fd } = useApp(); const { open } = useSheet(); const [tab, setTab] = useState<'dishes' | 'fruits' | 'drinks'>('dishes'); const [type, setType] = useState('all'); const ours: string[] = fd.settingsRow?.profile?.cuisines || []; const boost: Record<string, number> = fd.settingsRow?.taste?.boost || {};
+  const [cui, setCui] = useState(ours.length ? 'ours' : 'all'); const [q, setQ] = useState('');
   const cuisines = useMemo(() => [...new Set(Object.values(fd.lib.dishes).map(d => d.cuisine).filter(Boolean) as string[])].sort(), [fd]);
-  const list = useMemo(() => { const s = q.trim().toLowerCase(); return Object.values(fd.lib.dishes).filter(x => (type === 'all' || x.type === type) && (cui === 'all' || x.cuisine === cui) && (!s || (x.cuisine || '').toLowerCase().includes(s) || x.name.toLowerCase().includes(s) || x.tags.some(t => (TAGN[t] || '').toLowerCase().includes(s)) || x.ing.some(i => i.n.includes(s)))).sort((a, b) => a.name.localeCompare(b.name)) }, [fd, q, type, cui]);
+  const list = useMemo(() => { const s = q.trim().toLowerCase(); return Object.values(fd.lib.dishes).filter(x => (type === 'all' || x.type === type) && (cui === 'all' || (cui === 'ours' ? ours.includes(x.cuisine || '') : x.cuisine === cui)) && (!s || (x.cuisine || '').toLowerCase().includes(s) || x.name.toLowerCase().includes(s) || x.tags.some(t => (TAGN[t] || '').toLowerCase().includes(s)) || x.ing.some(i => i.n.includes(s)))).sort((a, b) => (boost[b.id] || 0) - (boost[a.id] || 0) || a.name.localeCompare(b.name)) }, [fd, q, type, cui]);
   const on = fd.lib.enabled;
   return <>
     <div className="ph"><div><h1>Recipes</h1><p>{Object.keys(fd.lib.dishes).length} dishes, {fd.lib.fruits.length} fruits, {fd.lib.drinks.length} drinks. Tap a card to open it.</p></div>
@@ -30,7 +31,7 @@ export function LibraryView() {
       {tab === 'dishes' && <label className="search"><Icon n="search" /><input type="search" placeholder="Search dishes, tags or ingredients" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" /></label>}</div>
     {tab === 'dishes' ? <>
       <div className="filters" role="group" aria-label="Filter by type">{[['all', 'All'], ...Object.entries(TYPE).filter(([k]) => !['fr', 'dr'].includes(k))].map(([k, l]) => <button key={k} onClick={() => setType(k)} aria-pressed={type === k} style={k === 'all' ? undefined : col(k)}>{l}</button>)}</div>
-      {cuisines.length > 1 && <div className="filters" role="group" aria-label="Filter by cuisine">{['all', ...cuisines].map(k => <button key={k} onClick={() => setCui(k)} aria-pressed={cui === k}>{k === 'all' ? 'All cuisines' : k}</button>)}</div>}
+      {cuisines.length > 1 && <div className="filters" role="group" aria-label="Filter by cuisine">{[...(ours.length ? ['ours'] : []), 'all', ...cuisines].map(k => <button key={k} onClick={() => setCui(k)} aria-pressed={cui === k}>{k === 'all' ? 'All cuisines' : k === 'ours' ? 'Our cuisines' : k}</button>)}</div>}
       <div className="grid lib-grid">{list.map((x, i) => <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(x.type), ['--i' as any]: Math.min(i, 16) }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={dishPic(x as any)} /><span className="ty">{TYPE[x.type]}{x.cuisine ? ' · ' + x.cuisine : ''}{x.chk ? <> · <em className="chk">Check ingredients</em></> : !on(x.id) ? ' · Off' : x.custom ? ' · Family' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button>)}{!list.length && <div className="empty">No recipes match.</div>}</div></>
@@ -45,6 +46,26 @@ function Ingredients({ ing, home }: { ing: Ingredient[]; home: number }) {
   return <div className="sec"><h3>Ingredients<div className="seg" role="group" aria-label="Quantity"><button onClick={() => setScale('one')} aria-pressed={scale === 'one'}>1 portion</button><button onClick={() => setScale('home')} aria-pressed={scale === 'home'}>Household</button></div></h3>
     {ing.length ? <ul className="ing">{ing.map((i, n) => <li key={n}><button className={done.has(n) ? 'done' : ''} aria-pressed={done.has(n)} onClick={() => setDone(s => { const c = new Set(s); c.has(n) ? c.delete(n) : c.add(n); return c })}>
       <span className={'cb' + (done.has(n) ? ' on' : '')}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><Art svg={ingArt(i.n, 'ia')} /><span>{cap(i.n)}</span><span className="q">{qty(i.q * k, i.u)}</span></button></li>)}</ul> : <p className="note" style={{ margin: 0 }}>No ingredients listed.</p>}</div>;
+}
+/** Time, serving note and a video search for the dish. */
+function Facts({ x }: { x: Dish }) {
+  const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${x.name} recipe ${x.region && x.region !== 'International' ? x.region : ''}`.trim());
+  return <div className="facts">{x.timeMin ? <span><Icon n="clock" />{x.timeMin >= 60 ? `${Math.floor(x.timeMin / 60)} h ${x.timeMin % 60 ? (x.timeMin % 60) + ' min' : ''}` : x.timeMin + ' min'}</span> : null}
+    {x.region && <span><Icon n="pin" />{x.region}</span>}{x.serves && <span className="sv">{x.serves}</span>}
+    <a className="btn sm yt" href={yt} target="_blank" rel="noopener noreferrer"><Icon n="play" />Watch on YouTube</a></div>;
+}
+/** How much you eat → what you get. Scales the per-portion figures by weight. */
+function Amount({ x }: { x: Dish }) {
+  const base = x.portionG || 0; const [g, setG] = useState(base || 0);
+  if (!base) return <Macros x={x} />;
+  const k = g / base; const steps = [Math.round(base / 2), base, Math.round(base * 1.5), base * 2, 1000, 1500].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
+  const f = (v: number) => (Math.round(v * k * 10) / 10).toString();
+  return <div className="sec amount"><h3>How much are you eating?</h3>
+    <div className="amt-row"><input type="range" min={Math.round(base / 4)} max={Math.max(1500, base * 3)} step={10} value={g} onChange={e => setG(+e.target.value)} aria-label="Amount in grams" />
+      <b className="amt-g">{g >= 1000 ? (g / 1000).toFixed(g % 1000 ? 2 : 0).replace(/0$/, '') + ' kg' : g + ' g'}</b></div>
+    <div className="toggles">{steps.map(v => <button key={v} type="button" aria-pressed={g === v} onClick={() => setG(v)}>{v === base ? `1 portion (${v} g)` : v >= 1000 ? v / 1000 + ' kg' : v + ' g'}</button>)}</div>
+    <div className="macros four">{([['Protein', x.p, 'g'], ['Carbs', x.c, 'g'], ['Fibre', x.f, 'g'], ['Energy', x.kcal || 0, 'kcal']] as const).map(([l, v, u]) => <div key={l}><b>{f(+v)}<small style={{ fontSize: 13 }}> {u}</small></b><span>{l}</span></div>)}</div>
+    <p className="note" style={{ margin: 0 }}>Approximate, worked out from the recipe. One portion is about {base} g cooked.</p></div>;
 }
 const Macros = ({ x }: { x: { p: number; c: number; f: number } }) => <div className="macros">{([['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fibre']] as const).map(([k, l]) => <div key={k}><b>{+(x as any)[k] || 0}<small style={{ fontSize: 14 }}> g</small></b><span>{l}</span></div>)}</div>;
 
@@ -70,7 +91,7 @@ export function RecipeSheet({ id }: { id: string }) {
   return <div style={col(x.type)}><div className="sh-top"><Art svg={dishPic(x as any, 'float hero', 'lg')} /><CloseBtn /><span className="ty">{TYPE[x.type]}{goes ? ' · ' + goes : ''}{x.custom ? ' · family recipe' : ''}</span><h2>{x.name}</h2>
     <div className="tags">{x.cuisine && <span>{x.cuisine}</span>}{x.tags.filter(t => TAGN[t] && !(x.cuisine && TAGN[t] === x.cuisine)).map(t => <span key={t}>{TAGN[t]}</span>)}{!on && <span>Out of rotation</span>}{x.submission && x.submission !== 'none' && <span>{({ pending: 'Waiting for approval', approved: 'In the shared library', rejected: 'Not accepted' } as any)[x.submission]}</span>}</div></div>
     <div className="in">{x.chk && <div className="warnbox">Check ingredients: these quantities and figures are placeholders until your family edits this recipe.</div>}
-      <Macros x={x} /><FavRow dishId={id} /><Ingredients ing={x.ing} home={home} />
+      <Facts x={x} /><Amount x={x} /><FavRow dishId={id} /><Ingredients ing={x.ing} home={home} />
       {!!x.chut.length && <div className="sec"><h3>Served with</h3><div className="names">{x.chut.map(c => fd.lib.dishes[c] && <button key={c} className="dn sm" style={col('c')} onClick={e => open(<RecipeSheet id={c} />, e.currentTarget)}>{fd.lib.dishes[c].name}</button>)}</div></div>}
       <div className="sec"><h3>Method</h3>{x.steps.length ? <ol className="steps">{x.steps.map((s, i) => <li key={i}><span>{s}</span></li>)}</ol> : <p className="note" style={{ margin: 0 }}>No method yet. Edit the recipe to add how your family makes it.</p>}</div>
       {!!x.prep.length && <div className="sec"><h3>Prep ahead</h3><div className="prepn">{x.prep.map((p, i) => <div key={i}><b>{p.k === 'S' ? 'Sunday' : 'Evening before'}</b> · {p.t}</div>)}</div></div>}
@@ -86,7 +107,7 @@ function PhotoButton({ rowId, status }: { rowId: string; status?: string }) {
   const { fid } = useApp(); const toast = useToast(); const qc = useQueryClient(); const [busy, setBusy] = useState(false);
   async function go(withRef: boolean) {
     let reference_path: string | undefined;
-    if (withRef) { const f = await pickPhoto(); if (!f) return; setBusy(true); try { reference_path = await uploadFamilyPhoto(fid, f, 'ref', 1024) } catch (e) { setBusy(false); return toast((e as Error).message) } }
+    if (withRef) { const f = await pickPhoto('camera'); if (!f) return; setBusy(true); try { reference_path = await uploadFamilyPhoto(fid, f, 'ref', 1024) } catch (e) { setBusy(false); return toast((e as Error).message) } }
     setBusy(true); toast(withRef ? 'Making a photo from yours. This takes about half a minute.' : 'Making a photo. This takes about half a minute.');
     try { const r = await callFn<any>('generate-photo', { dish_id: rowId, reference_path }); if (r.status !== 'ready') throw new Error(r.error || 'The photo could not be made'); await refresh(qc, fid); toast('Photo ready') }
     catch (e) { toast((e as Error).message) } finally { setBusy(false) }
@@ -110,8 +131,8 @@ export function EditDish({ id }: { id: string | null }) {
     try { const r = await callFn<any>('recipe-fill', { text: paste, family_id: fid });
       setF({ cuisine: r.cuisine || f.cuisine, name: r.name || f.name, type: r.type || f.type, goes: r.goes ?? f.goes, p: r.protein ?? f.p, c: r.carbs ?? f.c, f: r.fibre ?? f.f, ing: (r.ingredients || []).map((i: any) => `${i.n} ${i.q}${i.u}`).join('\n'), steps: (r.steps || []).join('\n'), prep: (r.prep || []).map((p: any) => `${p.k}: ${p.t}`).join('\n') });
       setTags(new Set(r.tags || [])); toast('Filled in. Check everything before saving.') } catch (e) { toast((e as Error).message) } finally { setBusy(false) } }
-  async function scan() {
-    const file = await pickPhoto(); if (!file) return; setBusy(true); toast('Reading the recipe…');
+  async function scan(from: 'camera' | 'gallery') {
+    const file = await pickPhoto(from); if (!file) return; setBusy(true); toast('Reading the recipe…');
     try { const path = await uploadFamilyPhoto(fid, file, 'scan'); const r = await callFn<any>('scan-recipe', { family_id: fid, path });
       setF({ cuisine: r.cuisine || f.cuisine, name: r.name || f.name, type: r.type || f.type, goes: r.goes ?? f.goes, p: Math.round(r.protein ?? f.p), c: Math.round(r.carbs ?? f.c), f: Math.round(r.fibre ?? f.f),
         ing: (r.ingredients || []).map((i: any) => `${i.n} ${+(+i.q).toFixed(2)}${i.u}`).join('\n'), steps: (r.steps || []).join('\n'), prep: (r.prep || []).map((p: any) => `${p.k}: ${p.t}`).join('\n') });
@@ -133,7 +154,8 @@ export function EditDish({ id }: { id: string | null }) {
   const llm = fd.flags.recipe_llm_fill === true;
   return <form className="form" onSubmit={save}><CloseBtn />
     <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginRight: 48 }}><div className="fart"><Art svg={preview} /></div><div><h2>{id ? (meta?.scope === 'global' ? 'Edit a family copy' : 'Edit recipe') : 'Add a recipe'}</h2><p className="note" style={{ margin: '4px 0 0' }}>After saving, you can make a photo of it from the recipe.</p></div></div>
-    {!id && <button type="button" className="scanbox" onClick={scan} disabled={busy}><Icon n="camera" /><span><b>{busy ? 'Reading the recipe…' : 'Scan a recipe from a book'}</b><small>Take a photo of a cookbook page or a handwritten card. The form fills itself; you check it.</small></span></button>}
+    {!id && <div className="scanbox"><Icon n="camera" /><span><b>{busy ? 'Reading the recipe…' : 'Scan a recipe from a book'}</b><small>Photograph a cookbook page or a handwritten card. The form fills itself; you check it.</small>
+      <span className="sb-acts"><button type="button" className="btn sm p" onClick={() => scan('camera')} disabled={busy}><Icon n="camera" />Take a photo</button><button type="button" className="btn sm" onClick={() => scan('gallery')} disabled={busy}><Icon n="image" />Choose from gallery</button></span></span></div>}
     {llm && !id && <div className="f"><label htmlFor="paste">Paste a recipe to fill the form</label><textarea id="paste" value={paste} onChange={e => setPaste(e.target.value)} placeholder="Paste any recipe text here" /><button type="button" className="btn" onClick={fill} disabled={busy}>{busy ? 'Reading…' : 'Fill the form'}</button></div>}
     <div className="f"><label htmlFor="fName">Name</label><input id="fName" required maxLength={60} value={f.name} onChange={set('name')} /></div>
     <div className="f"><label htmlFor="fCui">Cuisine</label><input id="fCui" list="cuisines" maxLength={40} value={f.cuisine} onChange={set('cuisine')} placeholder="North Indian, Kerala, Continental…" />

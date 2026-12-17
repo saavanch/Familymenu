@@ -171,7 +171,7 @@ const RULES = [
   [/rasam|saar|parip|sambar|chutney|schezwan|pudina|pulinkari|^dal$/, { v: 'katori', thin: 1 }],
   [/thoran|beans|beetroot|chow chow|drumstick|moringa|koveka|^banana$|^jackfruit$|^papaya$|chicken fry|tandoori/, { v: 'plate', pile: 1 }],
   [/rice|pulao|pulav|puliyogare|khichdi/, { mound: 1 }], [/poha|avil|upma|semiya|daliya|tapioca|charmuri|mixture|makhana|sprout|sookh|chaat|corn fry|maggi|noodle|corn flakes|oats/, { v: 'bowl', pile: 1 }]];
-const TYPEDEF = { l: { v: 'bowl' }, w: { v: 'handi' }, sd: { v: 'plate', pile: 1 }, r: { mound: 1 }, br: { sp: 'chapati' }, c: { v: 'katori', thin: 1 }, b: { v: 'bowl', pile: 1 }, s: { v: 'bowl', pile: 1 } };
+const TYPEDEF = { l: { v: 'bowl' }, w: { v: 'handi' }, sd: { v: 'plate', pile: 1 }, r: { mound: 1 }, br: { sp: 'chapati' }, c: { v: 'katori', thin: 1 }, b: { v: 'bowl', pile: 1 }, s: { v: 'bowl', pile: 1 }, so: { v: 'bowl', thin: 1 }, sa: { v: 'katori', thin: 1 }, ds: { v: 'katori' } };
 const EXTRA = [
   [/rajma|choley|chole|kadala|dal makhani|paneer|lababdar|butter/, { add: [['cori', '', 3]], swirl: 1 }], [/sambar|rasam|saar|parip|kootu|avial|raw mango|egg roast|varavu|aloo fry|lemon rice|puli|poha|upma|fish/, { add: [['cleaf', '', 3]] }],
   [/sprout|sookh|chaat|charmuri|chicken fry|tandoori|poha/, { side: 'lemon' }], [/tandoori|chicken fry|chicken masala/, { side2: 'onion' }], [/oats/, { add: [['bslice', '', 5]] }],
@@ -256,6 +256,7 @@ function veg(u, c, kind) {
   if (kind === 'pod') return `${shadow(u, 60, 104, 44)}<g class="a-body"><path d="M14 80 Q40 36 104 34 Q96 50 70 70 Q40 92 14 80 Z" fill="url(#${u}f)"/><path d="M20 78 Q52 60 98 38" stroke="${lt(c, .45)}" stroke-width="2.5" fill="none"/><path d="M104 34 l8 -6" stroke="#3f8f2f" stroke-width="4" stroke-linecap="round"/></g>`;
   return `${shadow(u, 60, 104, 38)}<g class="a-body"><g class="a-leaf"><path d="M50 30 q10 -6 20 0 q-6 6 -10 4 q-4 2 -10 -4z" fill="#4f9a3a"/></g><path d="M60 32 Q98 30 98 68 Q96 102 60 102 Q24 102 22 68 Q22 30 60 32 Z" fill="url(#${u}f)"/>${gloss(u, 'M34 56 Q38 40 54 36 Q42 44 40 60 Z')}<ellipse class="a-spark" cx="80" cy="82" rx="5" ry="2.4" fill="#fff" opacity=".45" transform="rotate(-40 80 82)"/></g>`;
 }
+const FRUIT_RE = /^(ripe )?(banana|apple|guava|pomegranate|orange|mosambi|sweet lime|kinnow|sapota|chikoo|watermelon|muskmelon|grapes?|pears?|papaya|mango|pineapple|strawberr(y|ies)|kiwi|avocado|plums?|peach(es)?|figs?|lychee|custard apple|jamun|berries)s?$/;
 const ING_ART = [
   [/masala|powder|seasoning/, 'jar'], [/ripe banana/, 'fruit:banana', '#f2cf3c'], [/raw papaya/, 'veg:long', '#8cc152'], [/papaya/, 'fruit:half', '#f08a3c'], [/seeds|ajwain|oregano/, 'jar'], [/red chill/, 'veg:pod', '#d23a22'],
   [/chicken|mutton/, 'drum', '#d07a3c'], [/fish|prawn/, 'fishi'], [/^eggs?$/, 'egg', '#f6ecd8'], [/paneer|cheese|butter/, 'cube'], [/milk|cream|mayonnaise/, 'bottle', '#f7f4ea'], [/curd/, 'dish', '#f5f1e4'], [/ghee/, 'jar', '#f2cf5a'],
@@ -267,6 +268,8 @@ const ING_ART = [
   [/bread|pav|buns|base|crumbs/, 'bread', '#d8a45c'], [/peanuts|cashews|makhana|chia/, 'jar'], [/sauce|oil|honey|vinegar/, 'bottle'], [/sugar|jaggery|salt|dates|tamarind|yeast|tea/, 'jar']];
 export function ingArt(name, cls = '') {
   const u = 'a' + (++ART_N) + '_'; const n = name.toLowerCase(); const seed = H(n); const r = rng(seed);
+  // whole fruits get the fruit drawing, never a jar or cup
+  if (FRUIT_RE.test(n) && !/raw|powder|juice|pulp|dried|essence/.test(n)) return fruitArt({ name }, cls);
   const m = ING_ART.find(([re]) => re.test(n)) || [null, 'jar', null];
   const SP = [[/sugar|makhana|salt/, '#f6f2e8'], [/jaggery|tamarind|dates/, '#8a4a22'], [/cumin|ajwain|fenugreek|coriander seeds/, '#a8864a'], [/mustard/, '#4a3426'], [/chia/, '#5a5a52'], [/oregano|kasuri|tea/, '#6f8a3a'],
     [/yeast|cashew/, '#ecd9ae'], [/peanut/, '#c9965a'], [/amchur/, '#d8b46a'], [/turmeric/, '#e8b420'], [/soy|vinegar/, '#3a2414'], [/honey|oil/, '#e0a72a']];

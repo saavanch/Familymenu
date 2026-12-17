@@ -22,6 +22,10 @@ const hydrated = new WeakMap<object, FamilyData>();
 export function hydrate(raw: FamilyRaw): FamilyData {
   const hit = hydrated.get(raw); if (hit) return hit;
   const off = new Set(Array.isArray(raw.off) ? raw.off : []);
+  const prof = raw.settingsRow?.profile || {}; const taste = raw.settingsRow?.taste || {};
+  // the family's food rules and the cook's "rather not" list take dishes out of rotation (not out of the library)
+  for (const d of Object.values(raw.lib.dishes)) if (breaksRules(d, prof)) off.add(d.id);
+  for (const id of taste.avoid || []) if (!(raw.favs || []).some(f => f.dish_id === id)) off.add(id);
   const lib: Library = { ...raw.lib, enabled: (id: string) => !off.has(id) && !off.has(raw.dishRows[id]?.rowId) };
   const fd: FamilyData = { ...raw, lib, cooked: new Set(Array.isArray(raw.cooked) ? raw.cooked : []), settings: toSettings(raw.settingsRow, raw.diners), pantry: raw.pantry || [], favs: raw.favs || [], skips: raw.skips || [], superAdmin: !!raw.superAdmin };
   hydrated.set(raw, fd); return fd;
@@ -31,7 +35,7 @@ export const queryClient = new QueryClient({ defaultOptions: { queries: { staleT
 
 /* ---------- mapping ---------- */
 const toDish = (r: any): Dish => ({ id: r.origin_id && r.scope === 'family' ? r.origin_id : r.id, name: r.name, type: r.type, goes: r.goes, p: +r.protein, c: +r.carbs, f: +r.fibre, tags: r.tags || [], chut: r.chutneys || [],
-  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', owner: r.owner_user_id, cuisine: r.cuisine || '', photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
+  ing: r.ingredients || [], prep: r.prep || [], steps: r.steps || [], chk: r.needs_check, custom: r.scope === 'family', owner: r.owner_user_id, cuisine: r.cuisine || '', region: r.region || '', portionG: r.portion_g, kcal: r.kcal, timeMin: r.time_min, serves: r.serves_note, photo: r.photo_url, photoStatus: r.photo_status, submission: r.submission_status });
 export function toSettings(s: any, diners: DinerRow[]): Settings {
   if (!s) return DEFAULT_SETTINGS;
   return { diners: diners.map(d => ({ label: d.label, age: d.age, w: +d.portion_weight, adult: d.is_adult })), dinnerShare: +s.dinner_share, treatCap: s.treat_cap, anchors: s.anchors, startRice: s.start_rice,
@@ -94,8 +98,24 @@ export function useFamily(fid: string | null) {
   return q;
 }
 
-/** How many people in the family marked each dish a favourite. */
-export function favCounts(fd: FamilyData) { const c: Record<string, number> = {}; for (const f of fd.favs) c[f.dish_id] = (c[f.dish_id] || 0) + 1; return c }
+/** Planner weights: each person's favourites plus the family taste profile (setup answers ranked by the taste model). */
+export function favCounts(fd: FamilyData) {
+  const c: Record<string, number> = { ...(fd.settingsRow?.taste?.boost || {}) };
+  for (const f of fd.favs) c[f.dish_id] = (c[f.dish_id] || 0) + 1; return c;
+}
+const MEAT: [string, RegExp][] = [['mutton', /mutton|lamb|goat|keema|rogan josh|laal maas|nihari|haleem|salli boti|dhansak|galouti|seekh/i], ['pork', /pork|pandi|sorpotel|vindaloo|bacon|ham\b/i], ['beef', /beef/i], ['fish', /fish|prawn|shrimp|crab|ilish|machh|meen|karimeen|surmai|chingri|royyala|tenga/i], ['chicken', /chicken|kozhi|kodi|kombdi|murgh/i], ['duck', /duck/i]];
+/** True when a dish breaks the family's food rules from setup. */
+export function breaksRules(d: Dish, p: any): boolean {
+  if (!p?.diet) return false;
+  const txt = d.name + ' ' + d.ing.map(i => i.n).join(' ');
+  const egg = d.tags.includes('eg') || /\beggs?\b/i.test(txt);
+  const meats = MEAT.filter(([, re]) => re.test(txt)).map(([k]) => k).concat(d.tags.includes('ck') ? ['chicken'] : [], d.tags.includes('fi') ? ['fish'] : []);
+  if (p.diet === 'veg' && (egg || meats.length)) return true;
+  if (p.diet === 'egg' && meats.length) return true;
+  if (p.diet === 'nonveg' && Array.isArray(p.meats) && p.meats.length && meats.some(m => !p.meats.includes(m === 'duck' ? 'chicken' : m))) return true;
+  if (p.noOnionGarlic && d.ing.some(i => /^(onion|garlic|spring onion|shallots?)$/i.test(i.n))) return true;
+  return false;
+}
 /** Portion weight skipped per day and slot in the week starting ws. */
 export function weekSkips(fd: FamilyData, ws: string): Skips {
   const w = Object.fromEntries(fd.diners.map(d => [d.id, +d.portion_weight])); const start = dayNum(ws);
