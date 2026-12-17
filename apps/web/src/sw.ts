@@ -7,6 +7,9 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 self.addEventListener('message', e => { if (e.data?.type === 'SKIP_WAITING') self.skipWaiting() });
+// A new version takes over at once, so a broken old version can never keep a family stuck.
+self.addEventListener('install', () => { self.skipWaiting() });
+self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()) });
 
 // Saturday reminder
 self.addEventListener('push', e => {
