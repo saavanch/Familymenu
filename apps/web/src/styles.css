@@ -748,3 +748,5 @@ nav.tabs button.bump .i{animation:bump .6s cubic-bezier(.3,1.6,.5,1)}@keyframes 
 .plus1{position:absolute;top:-6px;right:10px;background:#2e7d32;color:#fff;font-size:12px;font-weight:800;border-radius:99px;padding:2px 7px;animation:plus1 .9s ease-out forwards}
 @keyframes plus1{0%{transform:translateY(8px);opacity:0}25%{transform:none;opacity:1}100%{transform:translateY(-14px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.budget2.s-over,.dcost.s-over,.bigbudget.s-over,.nm-row.sending,.nm-row.sending .fly,nav.tabs button.bump .i,.plus1,.daybars .bt i{animation:none}}
+.daybars .bars>.bar{display:flex!important;flex-direction:column!important;align-items:center;gap:6px;min-width:0}
+.daybars .bars>.bar .bt{flex:none}
