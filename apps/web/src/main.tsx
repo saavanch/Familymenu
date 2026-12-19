@@ -40,7 +40,9 @@ flush();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 1000 * 60 * 60 * 24 * 14, buster: 'v2',
-      dehydrateOptions: { shouldDehydrateQuery: q => q.queryKey[0] === 'family' || q.queryKey[0] === 'memberships' } }}>
+      dehydrateOptions: { shouldDehydrateQuery: q => q.queryKey[0] === 'family' || q.queryKey[0] === 'memberships' } }}
+      // show the saved copy at once, then always fetch fresh data from the server
+      onSuccess={() => { queryClient.invalidateQueries() }}>
       <Boundary><ToastProvider><SheetProvider><App /></SheetProvider></ToastProvider></Boundary>
     </PersistQueryClientProvider>
   </StrictMode>
