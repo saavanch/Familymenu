@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useApp } from '../App';
 import { callFn } from '../lib/supabase';
 import { pickPhoto, uploadFamilyPhoto } from '../lib/upload';
+import { billParts } from '../lib/billcam';
+import { BillCamera } from './BillCamera';
 import { rupees } from '../lib/extras';
 import { CloseBtn, Icon, useSheet } from '../lib/ui';
 import { addStock, packLabel, ProductPic } from './Pantry';
@@ -18,20 +20,26 @@ export function BillScanSheet() {
   const { fd, fid, uid } = useApp(); const qc = useQueryClient(); const { close } = useSheet();
   const [stage, setStage] = useState<'pick' | 'reading' | 'adding' | 'done' | 'error'>('pick');
   const [img, setImg] = useState(''); const [msg, setMsg] = useState(0); const [err, setErr] = useState('');
+  const [cam, setCam] = useState(false); const [nParts, setNParts] = useState(1);
   const [bill, setBill] = useState<Bill | null>(null); const [shown, setShown] = useState(0); const [added, setAdded] = useState(0);
   const alive = useRef(true); useEffect(() => () => { alive.current = false; if (img) URL.revokeObjectURL(img) }, []);
   useEffect(() => { if (stage !== 'reading') return; const t = setInterval(() => setMsg(m => (m + 1) % READING.length), 1800); return () => clearInterval(t) }, [stage]);
 
-  async function start(from: 'camera' | 'gallery') {
-    const file = await pickPhoto(from); if (!file) return; setImg(URL.createObjectURL(file)); setStage('reading'); setErr('');
+  async function start(from: 'camera' | 'gallery') { if (from === 'camera') return setCam(true); const file = await pickPhoto(from); if (file) process([file]) }
+  /** Photos or camera parts → crop to the bill, cut long bills into readable parts → read → items drop into the pantry. */
+  async function process(srcs: (Blob | HTMLCanvasElement)[]) {
+    setCam(false); if (!srcs.length) return; const first = srcs[0];
+    setImg(first instanceof HTMLCanvasElement ? first.toDataURL('image/jpeg', .6) : URL.createObjectURL(first)); setStage('reading'); setErr('');
     try {
-      const path = await uploadFamilyPhoto(fid, file, 'scan', 2000); const b = await callFn<Bill>('scan-bill', { family_id: fid, path });
+      const blobs = (await Promise.all(srcs.map(x => billParts(x)))).flat().slice(0, 8); setNParts(blobs.length);
+      const paths = await Promise.all(blobs.map((b, i) => uploadFamilyPhoto(fid, new File([b], `bill-${i}.jpg`, { type: 'image/jpeg' }), 'scan', 2000)));
+      const b = await callFn<Bill>('scan-bill', { family_id: fid, paths });
       if (!alive.current) return; setBill(b); setStage('adding');
       // items appear one by one, then each goes into the pantry
-      for (let i = 0; i < b.items.length; i++) { await new Promise(r => setTimeout(r, 260)); if (!alive.current) return; setShown(i + 1) }
+      for (let i = 0; i < b.items.length; i++) { await new Promise(r => setTimeout(r, 220)); if (!alive.current) return; setShown(i + 1) }
       for (let i = 0; i < b.items.length; i++) { const it = b.items[i];
         if (it.qty > 0) await addStock(fid, uid, fd, [{ n: it.ingredient, u: it.unit, q: it.qty }]).catch(() => { });
-        if (!alive.current) return; setAdded(i + 1); await new Promise(r => setTimeout(r, 140)) }
+        if (!alive.current) return; setAdded(i + 1); await new Promise(r => setTimeout(r, 120)) }
       await qc.invalidateQueries({ queryKey: ['family', fid] }); setStage('done');
     } catch (e) { setErr((e as Error).message || 'Could not read the bill'); setStage('error') }
   }
@@ -39,13 +47,14 @@ export function BillScanSheet() {
 
   return <div className="billscan"><div className="sh-top plain"><CloseBtn /><h2>Scan a shopping bill</h2></div><div className="in">
     {stage === 'pick' && <><p className="note">Take a photo of a paper bill or choose a screenshot of an app order. We'll pick out the food items, with brand, how many, pack size and price, and add them to your pantry. Soap, bags and fees are left out.</p>
-      <div className="pickbig"><button className="btn p big" onClick={() => start('camera')}><Icon n="camera" />Take a photo</button><button className="btn big" onClick={() => start('gallery')}><Icon n="image" />Choose from gallery</button></div>
-      <ul className="tips"><li>Lay the bill flat in good light.</li><li>Fit the whole bill in the photo; for a long bill, scan it in two parts.</li></ul></>}
+      <div className="pickbig"><button className="btn p big" onClick={() => start('camera')}><Icon n="camera" />Scan with the camera</button><Gallery onPick={process} /></div>
+      <ul className="tips"><li>The camera finds the bill's edges and takes the photo by itself when it is steady and sharp.</li><li>For a long bill, choose <b>Long bill</b> in the camera and move down slowly. It takes the parts for you.</li><li>From the gallery you can pick one long photo or several photos of one bill.</li></ul></>}
+    {cam && <BillCamera onDone={process} onCancel={() => setCam(false)} onNoCamera={async () => { setCam(false); const f = await pickPhoto('camera'); if (f) process([f]) }} />}
 
     {(stage === 'reading' || stage === 'error') && <div className="scanview">
       <div className={'scanimg' + (stage === 'reading' ? ' on' : '')}>{img && <img src={img} alt="Your bill" />}<span className="beam" aria-hidden="true" /><span className="corners" aria-hidden="true"><i /><i /><i /><i /></span></div>
-      {stage === 'reading' ? <p className="scanmsg" role="status" aria-live="polite"><span className="spin" aria-hidden="true" />{READING[msg]}</p>
-        : <div className="warnbox"><b>{err}</b><div className="pickbig"><button className="btn p" onClick={() => start('camera')}><Icon n="camera" />Try again with the camera</button><button className="btn" onClick={() => start('gallery')}><Icon n="image" />Choose another photo</button></div></div>}</div>}
+      {stage === 'reading' ? <p className="scanmsg" role="status" aria-live="polite"><span className="spin" aria-hidden="true" />{READING[msg]}{nParts > 1 ? ` (${nParts} parts)` : ''}</p>
+        : <div className="warnbox"><b>{err}</b><div className="pickbig"><button className="btn p" onClick={() => start('camera')}><Icon n="camera" />Try again with the camera</button><Gallery onPick={process} label="Choose another photo" /></div></div>}</div>}
 
     {(stage === 'adding' || stage === 'done') && bill && <>
       <div className="billhead"><b>{bill.items.length} food item{bill.items.length === 1 ? '' : 's'}</b> found{bill.store ? ` from ${bill.store}` : ''}{bill.date ? `, ${new Date(bill.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
@@ -61,4 +70,9 @@ export function BillScanSheet() {
         <div className="sh-acts col"><button className="btn p big" onClick={close}>Done</button><button className="btn" onClick={() => { setStage('pick'); setBill(null); setShown(0); setAdded(0) }}><Icon n="camera" />Scan another bill</button></div></div>}
     </>}
   </div></div>;
+}
+
+/** A real file input styled as a button (several photos of one bill can be picked together). */
+function Gallery({ onPick, label = 'Choose from gallery' }: { onPick: (f: Blob[]) => void; label?: string }) {
+  return <label className="btn big filebtn"><Icon n="image" />{label}<input type="file" accept="image/*" multiple aria-label={label} onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) onPick(f) }} /></label>;
 }

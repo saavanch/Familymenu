@@ -36,10 +36,10 @@ export function StoreLinks({ q }: { q: string }) {
 }
 
 /* ---------- notifications ---------- */
-export interface Note { id: string; kind: string; title: string; body: string | null; link: string | null; read_by: string[]; created_at: string }
+export interface Note { id: string; kind: string; title: string; body: string | null; link: string | null; read_by: string[]; hidden_by?: string[]; created_at: string }
 export function useNotes(fid: string, live = false) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['notifications', fid], queryFn: async () => { const { data, error } = await supabase.from('notifications').select('id,kind,title,body,link,read_by,created_at').eq('family_id', fid).order('created_at', { ascending: false }).limit(50); if (error) return [] as Note[]; return (data || []) as Note[] }, staleTime: 30_000 });
+  const q = useQuery({ queryKey: ['notifications', fid], queryFn: async () => { const { data, error } = await supabase.from('notifications').select('id,kind,title,body,link,read_by,hidden_by,created_at').eq('family_id', fid).order('created_at', { ascending: false }).limit(80); if (error) return [] as Note[]; const { data: u } = await supabase.auth.getUser(); return ((data || []) as Note[]).filter(n => !(n.hidden_by || []).includes(u?.user?.id || '')) }, staleTime: 30_000 });
   // only one live connection (the bell's); a second subscribe on the same channel would throw
   useEffect(() => { if (!live) return; const ch = supabase.channel('notes-' + fid + '-' + Math.random().toString(36).slice(2, 7)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `family_id=eq.${fid}` }, p => {
       qc.setQueryData(['notifications', fid], (o: Note[] = []) => [p.new as Note, ...o.filter(n => n.id !== (p.new as Note).id)]); popUp(p.new as Note) }).subscribe();
@@ -64,14 +64,18 @@ function NotesPanel({ fid, uid, go }: { fid: string; uid: string; go: (v: any) =
   const seen = useRef(false);
   useEffect(() => { if (seen.current || !q.data?.length) return; seen.current = true;
     supabase.rpc('mark_notifications_read', { p_family: fid }).then(() => setTimeout(() => qc.setQueryData(['notifications', fid], (o: Note[] = []) => o.map(n => n.read_by.includes(uid) ? n : { ...n, read_by: [...n.read_by, uid] })), 1500)) }, [q.data]);
+  // hiding is just for me; the rest of the family still sees it
+  const hide = (ids: string[] | null) => { qc.setQueryData(['notifications', fid], (o: Note[] = []) => ids ? o.filter(n => !ids.includes(n.id)) : []); supabase.rpc('hide_notifications', { p_family: fid, p_ids: ids }) };
   const when = (t: string) => { const m = (Date.now() - new Date(t).getTime()) / 60000; return m < 1 ? 'Just now' : m < 60 ? Math.round(m) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) };
   return <div className="notes"><div className="sh-top plain"><h2>Notifications</h2></div><div className="in">
     {perm === 'default' && <div className="allow"><p><b>Get pop-up alerts</b> on this phone or computer when product details are ready or something runs short.</p>
       <button className="btn p" onClick={async () => setPerm(await Notification.requestPermission())}><Icon n="bell" />Turn on pop-ups</button></div>}
     {!q.data?.length && <p className="note">Nothing yet. We'll tell you here when product details are ready, when the pantry is short for the week's menu, and more.</p>}
+    {(q.data?.length || 0) > 1 && <div className="notebar"><button className="lnk" onClick={() => hide(null)}>Clear all</button></div>}
     <ul className="notelist">{(q.data || []).map(n => <li key={n.id} className={n.read_by.includes(uid) ? '' : 'new'}>
-      <span className="ndot" aria-hidden="true" /><div><b>{n.title}</b>{n.body && <p>{n.body}</p>}<small>{when(n.created_at)}</small></div>
-      {n.link && <button className="btn sm" onClick={() => { close(); go(n.link) }}>Open</button>}</li>)}</ul>
+      <span className="ndot" aria-hidden="true" /><div><b>{n.title}</b>{n.body && <p>{n.body}</p>}<small>{when(n.created_at)}</small>
+        {n.link && <button className="btn sm" onClick={() => { close(); go(n.link) }}>Open</button>}</div>
+      <button className="ib nx" onClick={() => hide([n.id])} aria-label={'Hide: ' + n.title}><Icon n="x" /></button></li>)}</ul>
   </div></div>;
 }
 /** The in-app pop-up: slides down from the top for a few seconds. */

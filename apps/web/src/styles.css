@@ -675,3 +675,29 @@ body:has(.sheet.open) .fab{display:none}
 .billdone{margin-top:14px}.billdone>p{font-size:15px;line-height:1.5}
 .fetching{display:flex;gap:12px;align-items:flex-start;background:color-mix(in srgb,var(--pri) 10%,var(--card));border-radius:14px;padding:12px 14px;margin:10px 0}.fetching p{margin:0;font-size:14px;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.scanimg.on .beam,.scanimg.on .corners i,.billitems li,.spin{animation:none}}
+/* notifications: hide one / clear all */
+.notebar{display:flex;justify-content:flex-end;margin:-4px 0 4px}
+.notelist li>div .btn{margin-top:8px}
+.notelist .nx{flex:none;width:44px;height:44px;color:var(--mute)}
+/* gallery input as a button */
+.filebtn{position:relative;justify-content:center;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+/* ---- bill camera ---- */
+.bcam{position:fixed;inset:0;z-index:200;background:#000;color:#fff;display:flex;flex-direction:column}
+.bcam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bcam-over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.bcam-flash{position:absolute;inset:0;background:#fff;animation:camflash .25s ease-out forwards}@keyframes camflash{from{opacity:.9}to{opacity:0}}
+.bcam-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(rgb(0 0 0/.6),transparent)}
+.bcam-top .ib{background:rgb(0 0 0/.45);color:#fff;width:48px;height:48px;border-radius:50%}
+.bcam-top .seg{background:rgb(0 0 0/.45)}.bcam-top .seg button{color:#fff}.bcam-top .seg button[aria-pressed=true]{background:#fff;color:#111}
+.bcam-tip{position:relative;margin:6px auto 0;max-width:min(92%,520px);text-align:center;font-weight:800;font-size:17px;line-height:1.35;padding:12px 16px;border-radius:16px;background:rgb(0 0 0/.6)}
+.bcam-tip.good{background:rgb(27 120 70/.85)}.bcam-tip.warn{background:rgb(140 80 0/.85)}
+.bcam-bottom{position:relative;margin-top:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgb(0 0 0/.75) 30%)}
+.bcam-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.shutter{width:84px;height:84px;border-radius:50%;border:0;background:conic-gradient(#3ddc84 calc(var(--p,0)*360deg),rgb(255 255 255/.35) 0);display:grid;place-items:center}
+.shutter i{width:66px;height:66px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 3px #111}
+.shutter:active i{transform:scale(.92)}
+.bcam-parts{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;min-height:58px;align-items:center}
+.bcam-parts .thumb{position:relative;width:46px;height:58px;border-radius:8px;overflow:hidden;flex:none;border:2px solid #3ddc84}.bcam-parts img{width:100%;height:100%;object-fit:cover}
+.bcam-parts .thumb b{position:absolute;right:2px;bottom:2px;background:#3ddc84;color:#000;font-size:11px;border-radius:6px;padding:0 4px}
+.bcam-parts .hint{font-size:14px;opacity:.9}
+.bcam-note{margin:10px 0 0;text-align:center;font-size:13px;opacity:.85}
