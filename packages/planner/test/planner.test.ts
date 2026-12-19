@@ -114,5 +114,6 @@ describe('health', () => {
 describe('what to buy', () => {
   it('packs, loose produce and tiny amounts', () => {
     expect(buyAmount('toor dal', 330, 'g', 'dal').q).toBe(500); expect(buyAmount('onion', 330, 'g', 'veg').q).toBe(350);
-    expect(buyAmount('saffron', .1, 'g', 'spice').q).toBe(1); expect(buyAmount('rice', 6200, 'g', 'grain').q).toBe(10000); expect(buyAmount('egg', 7.2, 'pc', 'dairy').q).toBe(8) });
+    expect(buyAmount('saffron', .1, 'g', 'spice').q).toBe(1); expect(buyAmount('rice', 6200, 'g', 'grain').q).toBe(10000); expect(buyAmount('egg', 7.2, 'pc', 'dairy').q).toBe(8);
+    expect(buyAmount('chana dal', 1.75, 'tsp', 'dal')).toMatchObject({ q: 50, u: 'g' }); expect(buyAmount('tomato ketchup', 3, 'tsp', 'spice')).toMatchObject({ q: 50, u: 'g' }); expect(buyAmount('coconut oil', 6, 'tsp', 'spice')).toMatchObject({ q: 200, u: 'ml' }) });
 });

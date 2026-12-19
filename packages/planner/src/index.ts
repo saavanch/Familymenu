@@ -369,6 +369,8 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
     m[gk].q += x.q * g; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   // teaspoons of something also weighed in grams elsewhere → one line in grams
   for (const [key, x] of Object.entries(m)) { if (x.u !== 'tsp') continue; const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q * 2.5; for (const f of x.from) m[gk].from.add(f); delete m[key] }
+  // millilitres of something also weighed elsewhere (lemon) → grams
+  for (const [key, x] of Object.entries(m)) { if (x.u !== 'ml') continue; const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   // "tomatoes" and "tomato" are the same thing
   for (const [key, x] of Object.entries(m)) { const [n, u] = key.split('|'); const sing = n.endsWith('es') && m[n.slice(0, -2) + '|' + u] ? n.slice(0, -2) : n.endsWith('s') && n.length > 4 && m[n.slice(0, -1) + '|' + u] ? n.slice(0, -1) : null;
     if (!sing) continue; const k2 = sing + '|' + u; m[k2].q += x.q; for (const f of x.from) m[k2].from.add(f); delete m[key] }
@@ -413,16 +415,20 @@ export function inUnit(name: string, q: number, u: string, want?: string): { q: 
 /** What to actually buy: loose vegetables and fruit a little over what's needed; packets in the smallest usual pack that covers it
  * (or the family's own pack size when known). */
 const PACKS: Record<string, number[]> = { g: [50, 100, 200, 250, 500, 1000, 2000, 5000], ml: [200, 500, 1000, 2000, 5000], tsp: [20, 40, 80, 200] };
-export function buyAmount(n: string, q: number, u: string, cat: string, myPack?: number): { q: number; packs?: number; pack?: number; loose: boolean } {
-  if (q <= 0) return { q: 0, loose: true };
-  if (u === 'pc') return { q: Math.ceil(q - 1e-6), loose: true };
+export function buyAmount(n: string, q: number, u: string, cat: string, myPack?: number): { q: number; u: string; packs?: number; pack?: number; loose: boolean } {
+  if (q <= 0) return { q: 0, u, loose: true };
+  if (u === 'pc') return { q: Math.ceil(q - 1e-6), u, loose: true };
+  // spoons are how recipes measure, not how shops sell: weigh them (liquids in ml)
+  if (u === 'tsp' || u === 'tbsp') { const t = u === 'tbsp' ? q * 3 : q; const wet = /oil|vinegar|juice|essence|extract|sauce|syrup|water|milk|cream|wine/i.test(n) && !/ketchup|paste/i.test(n);
+    return buyAmount(n, wet ? t * 5 : t * G_TSP, wet ? 'ml' : 'g', cat, myPack) }
   const loose = cat === 'veg' || cat === 'fruit' || cat === 'meat' || /leaves|coriander|mint|curry leaf/.test(n.toLowerCase());
-  if (loose) { const step = q > 1000 ? 250 : 50; return { q: Math.ceil(q / step - 1e-6) * step, loose: true } }
-  if (myPack && myPack > 0) { const packs = Math.ceil(q / myPack - 1e-6); return { q: packs * myPack, packs, pack: myPack, loose: false } }
-  // tiny amounts (saffron, a pinch of a spice) come in small packs
-  const ladder = u === 'g' && q < 10 ? [1, 2, 5, 10] : u === 'ml' && q < 50 ? [10, 20, 50] : PACKS[u] || []; const fit = ladder.find(p => p >= q - 1e-6);
-  if (fit) return { q: fit, packs: 1, pack: fit, loose: false };
-  const big = ladder[ladder.length - 1] || q; const packs = Math.ceil(q / big - 1e-6); return { q: packs * big, packs, pack: big, loose: false };
+  if (loose) { const step = q > 1000 ? 250 : 50; return { q: Math.ceil(q / step - 1e-6) * step, u, loose: true } }
+  if (myPack && myPack > 0) { const packs = Math.ceil(q / myPack - 1e-6); return { q: packs * myPack, u, packs, pack: myPack, loose: false } }
+  // tiny amounts of spices (saffron, mace) come in small packs; sauces and flours don't
+  const tiny = cat === 'spice' && !/sauce|ketchup|paste|oil|vinegar|sugar|jaggery|honey|flour|salt/i.test(n);
+  const ladder = tiny && u === 'g' && q < 10 ? [1, 2, 5, 10, 50] : tiny && u === 'ml' && q < 50 ? [10, 20, 50, 200] : PACKS[u] || []; const fit = ladder.find(p => p >= q - 1e-6);
+  if (fit) return { q: fit, u, packs: 1, pack: fit, loose: false };
+  const big = ladder[ladder.length - 1] || q; const packs = Math.ceil(q / big - 1e-6); return { q: packs * big, u, packs, pack: big, loose: false };
 }
 export function qty(q: number, u: string) {
   if (u === 'pc') { const n = Math.ceil(q - 1e-9); return n + (n === 1 ? ' pc' : ' pcs') }

@@ -28,8 +28,8 @@ export function ShopView() {
   const extras: (ShopItem & { extra?: string })[] = (xq.data || []).map((r: any) => ({ key: 'x:' + r.id, extra: r.id, n: r.name, u: r.unit, q: +r.qty, cat: category(r.name), from: [] }));
   const all0 = applyPantry(shopping(w.plan, fd.lib, fd.settings, weekSkips(fd, ws)), fd.pantry); const all = all0.filter(i => !removed.has(i.key));
   // each line shows what to buy (a usual pack, or loose produce rounded up), with what the recipes need underneath
-  const items: (ShopItem & { edited?: boolean; extra?: string; need?: number; pack?: string })[] = [...all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => { const b = buyAmount(i.n, i.need, i.u, i.cat);
-    return { ...i, q: edits[i.key] ?? b.q, need: i.need, edited: edits[i.key] != null, pack: !b.loose && b.packs ? (b.packs > 1 ? `${b.packs} × ${qty(b.pack!, i.u)}` : 'pack') : '' } }), ...extras.filter(i => !gone.has(i.key))];
+  const items: (ShopItem & { edited?: boolean; extra?: string; need?: number; pack?: string })[] = [...all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => { const b = buyAmount(i.n, i.need, i.u, i.cat); const ed = edits[i.key] != null; const u = ed ? i.u : b.u; const k = u === i.u ? 1 : u === 'ml' ? (i.u === 'tbsp' ? 15 : 5) : (i.u === 'tbsp' ? 7.5 : 2.5);
+    return { ...i, u, q: ed ? edits[i.key] : b.q, need: i.need * k, edited: ed, pack: !b.loose && b.packs ? (b.packs > 1 ? `${b.packs} × ${qty(b.pack!, u)}` : 'pack') : '' } }), ...extras.filter(i => !gone.has(i.key))];
   const listCost = items.reduce((a, i) => a + (lineCost(i.n, i.q, i.u, fd.prices || {}) || 0), 0);
   const show = (i: ShopItem) => { const v = inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)); return qty(v.q, v.u) };
   const stockOf = Object.fromEntries(all.map(i => [i.key, i.stock]));
@@ -119,7 +119,7 @@ function SwipeRow({ i, fd, selected, onToggle, onSwipe, onDelete, onOpen, shown 
       role="button" tabIndex={0} aria-label={`${cap(i.n)}, ${shown}. Open to change`} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(ref.current!) } }}>
       <button className="cb" onClick={e => { e.stopPropagation(); onToggle() }} aria-label={(selected ? 'Unselect ' : 'Select ') + i.n} aria-pressed={selected}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
       <Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}</span>
-      <span className="q"><span className="qb">{shown}{i.edited && <i className="edot" title="Changed by you" />}</span>{i.need != null && !i.edited && Math.abs(i.need - i.q) > 1e-6 && <small>{i.pack && i.pack !== 'pack' ? i.pack + ' · ' : ''}need {qty(i.need, i.u)}</small>}</span>
+      <span className="q"><span className="qb">{shown}{i.edited && <i className="edot" title="Changed by you" />}</span>{i.need != null && !i.edited && Math.abs(i.need - i.q) > 1e-6 && <small>{i.pack && i.pack !== 'pack' ? i.pack + ' · ' : ''}need {(() => { const v = inUnit(i.n, i.need!, i.u, prefUnit(fd, i.n)); return qty(v.q, v.u) })()}</small>}</span>
     </div></div>;
 }
 
