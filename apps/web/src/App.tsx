@@ -16,12 +16,13 @@ import { LibraryView } from './pages/Library';
 import { SettingsView } from './pages/Settings';
 import { PantryView } from './pages/Pantry';
 import { AdminView } from './pages/Admin';
+import { BudgetView } from './pages/Budget';
 
 export interface Ctx { session: Session; uid: string; fid: string; family: Membership['families']; role: 'admin' | 'user'; admin: boolean; primary: boolean; fd: FamilyData;
   ws: string; setWs: (w: string) => void; go: (v: View) => void; memberships: Membership[]; switchFamily: (id: string) => void; preview: boolean; setPreview: (b: boolean) => void }
 const AppCtx = createContext<Ctx>(null as any);
 export const useApp = () => useContext(AppCtx);
-export type View = 'week' | 'shop' | 'pantry' | 'prep' | 'library' | 'settings' | 'admin' | 'setup';
+export type View = 'week' | 'shop' | 'pantry' | 'prep' | 'library' | 'settings' | 'admin' | 'setup' | 'budget';
 /** Bottom bar: the five things a family does every week. Settings and Admin live in the profile menu (top right). */
 const TABS: [View, string, string][] = [['week', 'Week', 'cal'], ['shop', 'Shopping', 'cart'], ['pantry', 'Pantry', 'box'], ['library', 'Recipes', 'book'], ['prep', 'Prep', 'prep']];
 
@@ -69,6 +70,8 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
   const seeding = useRef(false);
   useEffect(() => { const fd = fq.data; if (!fd || m.role !== 'admin' || !fd.settingsRow?.onboarded || fd.settingsRow?.curated || seeding.current) return; seeding.current = true;
     seedMine(fd, m.family_id).then(() => sb.rpc('discard_drafts', { p_family: m.family_id })).then(() => qc2.invalidateQueries({ queryKey: ['family', m.family_id] })).catch(() => { }).finally(() => { seeding.current = false }) }, [fq.data]);
+  // the Shopping tab bounces when something is added to the list from elsewhere
+  const [bump, setBump] = useState(0); useEffect(() => { let t: any; const f = () => { setBump(b => b + 1); clearTimeout(t); t = setTimeout(() => setBump(0), 900) }; addEventListener('fm-cart', f); return () => removeEventListener('fm-cart', f) }, []);
   const go = (v: View) => { location.hash = v === 'week' ? '' : v; setView(v); scrollTo({ top: 0, behavior: 'smooth' }) };
   const admin = m.role === 'admin' && !preview; const showSetup = (admin && !!fq.data && !fq.data.settingsRow?.onboarded) || view === 'setup'; const primary = m.families.primary_admin_id === session.user.id;
   const ctx = useMemo(() => fq.data ? { session, uid: session.user.id, fid: m.family_id, family: m.families, role: m.role, admin, primary, fd: fq.data, ws, setWs, go, memberships, switchFamily, preview, setPreview } : null,
@@ -84,10 +87,10 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
     <main>{!ctx ? (fq.error ? <><Ready /><p className="note">Could not load your family. {String((fq.error as any).message || '')}</p></> : null) :
       showSetup ? <Setup fid={m.family_id} initialName={m.families.name} onDone={() => { qc2.invalidateQueries({ queryKey: ['family', m.family_id] }); go('week') }} onCancel={fq.data?.settingsRow?.onboarded ? () => go('settings') : undefined} /> :
       <><Ready /><div className="view enter" key={view}>
-        {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : <SettingsView />}
+        {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : view === 'budget' ? <BudgetView /> : <SettingsView />}
       </div></>}</main>
     {ctx && <NotePopups go={go} />}
-    {!showSetup && <nav className="tabs" aria-label="Sections">{TABS.map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>}
+    {!showSetup && <nav className="tabs" aria-label="Sections">{TABS.map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined} className={k === 'shop' && bump ? 'bump' : undefined}><Icon n={i} /><span>{l}</span>{k === 'shop' && bump > 0 && <b className="plus1" key={bump}>+1</b>}</button>)}</nav>}
   </SheetProvider></AppCtx.Provider>;
 }
 

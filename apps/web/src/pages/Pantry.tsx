@@ -95,18 +95,37 @@ export function PantryView() {
   const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(p => isLow(p) && !shortBy(p)); const short = fd.pantry.filter(p => shortBy(p) > 0);
   useEffect(() => { if (!short.length) return; const names = short.map(p => p.name).sort();
     notify(fid, { kind: 'short', title: names.length === 1 ? `${cap(names[0])} is short for this week` : `${names.length} pantry items are short for this week`, body: `You have less ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''} than this week's menu needs. The rest is already on your shopping list.`, link: 'shop', dedupe: `short-${new Date().toISOString().slice(0, 10)}` }).catch(() => { }) }, [w ? short.map(p => p.name).join() : '', ws]);
-  async function toList(p: PantryRow) { const u = p.unit; const { error } = await supabase.from('shop_extra').insert({ family_id: fid, week_start: ws, name: p.name, qty: packSize(p.name, u as any), unit: u });
-    if (error) return toast('Could not add: ' + error.message); qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }); toast(`${cap(p.name)} added to the shopping list (${packLabel(packSize(p.name, u as any), u as any)})`) }
+  // items already sent to the list this week stay out of "Needs more"
+  const sentKey = 'familymenu.sent.' + fid + '.' + ws; const [sent, setSent] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(sentKey) || '[]') } catch { return [] } });
+  const [going, setGoing] = useState<string[]>([]);
+  async function toList(p: PantryRow) {
+    const u = p.unit; const pack = packSize(p.name, u as any); const key = p.name + '|' + u; const short = shortBy(p);
+    setGoing(g => [...g, p.id]);
+    try {
+      // already on the list? add to it instead of making a second line
+      const { data: ex } = await supabase.from('shop_extra').select('id,qty').eq('family_id', fid).eq('week_start', ws).eq('name', p.name).eq('unit', u).maybeSingle();
+      let msg = '';
+      if (ex) { await supabase.from('shop_extra').update({ qty: +ex.qty + pack }).eq('id', ex.id); msg = `${cap(p.name)}: ${packLabel(pack, u as any)} more on your shopping list` }
+      else if (short > 0) { const q = Math.max(pack, Math.ceil(short / pack) * pack); await supabase.from('shop_edits').upsert({ family_id: fid, week_start: ws, item_key: key, qty: q, updated_at: new Date().toISOString() }); msg = `${cap(p.name)}: ${packLabel(q, u as any)} on your shopping list` }
+      else { const { error } = await supabase.from('shop_extra').insert({ family_id: fid, week_start: ws, name: p.name, qty: pack, unit: u }); if (error) throw error; msg = `${cap(p.name)} added to your shopping list (${packLabel(pack, u as any)})` }
+      qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }); qc.invalidateQueries({ queryKey: ['shop_edits', fid, ws] });
+      dispatchEvent(new CustomEvent('fm-cart')); toast(msg);
+      setTimeout(() => { const n = [...sent, p.name]; setSent(n); try { localStorage.setItem(sentKey, JSON.stringify(n)) } catch { /* private mode */ } setGoing(g => g.filter(x => x !== p.id)) }, 650);
+    } catch (e) { setGoing(g => g.filter(x => x !== p.id)); toast('Could not add: ' + (e as Error).message) }
+  }
   const show = (p: PantryRow) => qty(p.qty, p.unit);
   const addSheet = (el: Element) => open(<AddItemsSheet title="Add to the pantry" intro="Search for what you have at home and tap Add. Add as many as you like."
     already={n => fd.pantry.some(p => p.name === n)} onAdd={async (n, u, qn) => { try { await addStock(fid, uid, fd, [{ n, u, q: qn }]); await refresh(qc, fid); toast(`${cap(n)} added (${packLabel(qn, u)})`) } catch (e) { toast('Could not add: ' + (e as Error).message); throw e } }} />, el);
   return <>
     <div className="ph"><div><h1>Pantry</h1><p>What you have at home. When you mark a day as cooked, its ingredients come out of here, and the shopping list only asks for what's missing.</p></div>
       <div className="acts"><button className="btn" onClick={e => open(<BillScanSheet />, e.currentTarget)}><Icon n="camera" />Scan a bill</button><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div></div>
-    {(!!short.length || !!low.length) && <section className="needmore" aria-label="Needs more"><h2><Icon n="bell" />Needs more</h2>
-      {short.map(p => <div key={p.id} className="nm-row"><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>You have {qty(p.qty, p.unit)}. This week's menu needs {qty(p.qty + shortBy(p), p.unit)}.</span></div><span className="tag ok"><Icon n="check" />{qty(shortBy(p), p.unit)} more is on your list</span></div>)}
-      {low.map(p => <div key={p.id} className="nm-row"><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>Running low: {qty(p.qty, p.unit)} left (you asked to be reminded at {qty(p.low_at, p.unit)}).</span></div><button className="btn p sm" onClick={() => toList(p)}><Icon n="cart" />Add to shopping list</button></div>)}
-    </section>}
+    {(() => { const sh = short.filter(p => !sent.includes(p.name)), lo = low.filter(p => !sent.includes(p.name)); if (!sh.length && !lo.length) return null;
+      return <section className="needmore" aria-label="Needs more"><h2><Icon n="bell" />Needs more<span className="n">{sh.length + lo.length}</span></h2>
+      {sh.map(p => <div key={p.id} className={'nm-row' + (going.includes(p.id) ? ' sending' : '')}><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>You have {qty(p.qty, p.unit)}; this week's menu needs {qty(p.qty + shortBy(p), p.unit)}.</span></div>
+        <button className="btn p sm" disabled={going.includes(p.id)} onClick={() => toList(p)}><Icon n="cart" />Add to shopping list</button><span className="fly" aria-hidden="true"><Icon n="cart" /></span></div>)}
+      {lo.map(p => <div key={p.id} className={'nm-row' + (going.includes(p.id) ? ' sending' : '')}><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>Running low: {qty(p.qty, p.unit)} left (reminder at {qty(p.low_at, p.unit)}).</span></div>
+        <button className="btn p sm" disabled={going.includes(p.id)} onClick={() => toList(p)}><Icon n="cart" />Add to shopping list</button><span className="fly" aria-hidden="true"><Icon n="cart" /></span></div>)}
+    </section> })()}
     {fd.pantry.length > 8 && <label className="search" style={{ marginBottom: 14 }}><Icon n="search" /><input type="search" placeholder="Find something in your pantry" value={q} onChange={e => setQ(e.target.value)} /></label>}
     <div className="cols">{CATEGORIES.map(([k, l], gi) => { const g = list.filter(p => category(p.name) === k).sort((a, b) => a.name.localeCompare(b.name)); if (!g.length) return null;
       return <section key={k} className="grp plist" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>

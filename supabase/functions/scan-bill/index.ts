@@ -13,10 +13,12 @@ const DAILY = 15;
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const schema = { type: 'object', additionalProperties: false, required: ['readable', 'store', 'date', 'items'], properties: {
+const schema = { type: 'object', additionalProperties: false, required: ['readable', 'store', 'date', 'printed_items', 'printed_total', 'items'], properties: {
   readable: { type: 'boolean', description: 'false if this is not a readable shopping bill or receipt' },
   store: { type: 'string', description: 'shop or app name, e.g. DMart, BigBasket, Blinkit, Reliance Fresh; empty if unknown' },
   date: { type: 'string', description: 'bill date as YYYY-MM-DD, empty if not shown' },
+  printed_items: { type: 'integer', description: 'number of item lines the bill itself says (e.g. "Items: 58"); 0 if not printed' },
+  printed_total: { type: 'number', description: 'grand total the bill prints (amount paid); 0 if not shown' },
   items: { type: 'array', items: { type: 'object', additionalProperties: false,
     required: ['line', 'is_food', 'product', 'brand', 'ingredient', 'count', 'pack_qty', 'pack_unit', 'total_price'], properties: {
       line: { type: 'string', description: 'the item text as printed' },
@@ -56,15 +58,25 @@ Deno.serve(async (req) => {
 List every purchased line. Mark is_food false for anything that is not food or a cooking ingredient. Expand short forms (e.g. "TS ARHAR DAL 1KG" → Tata Sampann, Toor Dal, 1000 g).
 Bills differ by shop: DMart and supermarket receipts (HSN, Particulars, Qty, Rate, Value columns, grouped by GST rate), BigBasket/Blinkit/Instamart/Zepto/Amazon order screenshots, local kirana bills. Use the line value actually paid (after discount), not MRP. Ignore totals, GST breakups, savings and payment lines.
 ${images.length > 1 ? `These ${images.length} images are consecutive parts of ONE long bill, from top to bottom, and neighbouring parts overlap by a few lines: list each purchased line only once.` : ''}
+Read each line exactly as printed. Do not swap in a different product: if you are unsure what an abbreviation means, keep the printed words as the product (e.g. "AL NAJUB KIMIA" → brand Al Najub, product "Kimia Dates" only if you know it; otherwise "Kimia"). Common short forms: REF = refined (oil), IODI = iodised salt, BORNVL/BORNVTA = Bournvita, PANE/PANR = paneer, POWD = powder, CRUN = crunchy, FU/FUS = fusilli, SEV = sevai, N = noodles.
+Also give printed_items and printed_total from the bill; every purchased line (food and non-food) must be listed so the count and values add up.
 Known ingredient names: ${known}`;
-  const res = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: `Bearer ${OPENAI}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, reasoning: { effort: 'low' }, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }, ...images.map(u => ({ type: 'input_image', image_url: u, detail: 'high' }))] }],
-      text: { format: { type: 'json_schema', name: 'bill', strict: true, schema } } }) });
-  const body = await res.json();
+  const pics = images.map(u => ({ type: 'input_image', image_url: u, detail: 'high' }));
+  const ask = async (extra: string) => { const res = await fetch('https://api.openai.com/v1/responses', { method: 'POST', headers: { Authorization: `Bearer ${OPENAI}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODEL, reasoning: { effort: 'medium' }, input: [{ role: 'user', content: [{ type: 'input_text', text: prompt + extra }, ...pics] }],
+        text: { format: { type: 'json_schema', name: 'bill', strict: true, schema } } }) });
+    const b = await res.json(); if (!res.ok) throw new Error(b?.error?.message ?? 'could not read the bill');
+    const t = b.output_text ?? b.output?.flatMap((o: any) => o.content ?? []).find((c: any) => c.type === 'output_text')?.text; return JSON.parse(t) };
+  let r: any;
+  try { r = await ask('');
+    // self-check against the bill's own count and total; one careful second read if they don't add up
+    const sum = (x: any) => (x.items || []).reduce((a: number, i: any) => a + (+i.total_price || 0), 0);
+    const off = (x: any) => (x.printed_items > 0 && Math.abs((x.items || []).length - x.printed_items) > 0) || (x.printed_total > 0 && Math.abs(sum(x) - x.printed_total) > Math.max(2, x.printed_total * .01));
+    if (r.readable && off(r)) { const r2 = await ask(`\nA first reading found ${(r.items || []).length} lines adding up to ₹${sum(r).toFixed(2)}, but the bill says ${r.printed_items || '?'} items and a total of ₹${r.printed_total || '?'}. Lines were missed or misread. Read the whole bill again slowly, line by line, top to bottom, and return the complete corrected list.\nFirst reading: ${JSON.stringify(r.items).slice(0, 12000)}`);
+      const err = (x: any) => Math.abs((x.items || []).length - (x.printed_items || (x.items || []).length)) + Math.abs(sum(x) - (x.printed_total || sum(x))) / 50;
+      if (r2.readable && err(r2) <= err(r)) r = r2 }
+  } catch (e) { await db.storage.from('uploads').remove(paths); return json({ error: (e as Error).message || 'could not read the bill' }, 502) }
   await db.storage.from('uploads').remove(paths); // the photos are only needed for this read
-  if (!res.ok) return json({ error: body?.error?.message ?? 'could not read the bill' }, 502);
-  const text = body.output_text ?? body.output?.flatMap((o: any) => o.content ?? []).find((c: any) => c.type === 'output_text')?.text;
-  let r: any; try { r = JSON.parse(text) } catch { return json({ error: 'could not read the bill' }, 502) }
   await db.from('events').insert({ family_id, user_id: u.user.id, type: 'bill.scanned', payload: { store: r.store, items: r.items?.length || 0 } });
   if (!r.readable) return json({ error: "That photo doesn't look like a readable bill. Try a flat, well-lit photo of the whole bill." }, 422);
 
@@ -84,5 +96,5 @@ Known ingredient names: ${known}`;
     out.push({ line: i.line, product: name, brand, ingredient: ing, count, pack_qty: +i.pack_qty || 0, unit: i.pack_unit, qty, price: +i.total_price || 0, product_id: p?.id ?? null,
       image_url: p?.image_url ?? null, status: p?.status ?? 'enriching', health: p?.health ?? null, nutriscore: p?.nutriscore ?? null });
   }
-  return json({ store: r.store, date: bought, skipped: (r.items || []).length - food.length, items: out });
+  return json({ store: r.store, date: bought, skipped: (r.items || []).length - food.length, printed_items: r.printed_items || 0, printed_total: r.printed_total || 0, read_total: (r.items || []).reduce((a: number, i: any) => a + (+i.total_price || 0), 0), items: out });
 });

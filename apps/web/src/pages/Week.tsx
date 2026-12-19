@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, weekCost, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
+import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, dishCost, portions, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
 import { ConflictError, planInput, useWeek, weekSkips, writeWeek } from '../lib/data';
 import { rupees } from '../lib/extras';
+import { BudgetCard, useBudget } from './Budget';
 import { Art, Icon, col, useSheet, useToast } from '../lib/ui';
 import { RecipeSheet, typeOf, nameOf } from './Library';
 import { CookedButton, EatingChip, SkipSheet } from './People';
@@ -48,7 +49,7 @@ export function WeekView() {
       <div className="acts">{saved ? (admin && <button className="btn" onClick={() => save({ status: 'draft' })}><Icon n="undo" />Edit again</button>) : <>
         <button className="btn" onClick={regen}><Icon n="refresh" />Suggest again</button>
         {admin && <button className="btn p" onClick={() => save({ status: 'saved' }, 'Week saved. It now counts for rotation.')}><Icon n="check" />Save week</button>}</>}</div></div>
-    <WeekBudget plan={w.plan} />
+    <BudgetCard plan={w.plan} />
     <div className="glance">{gl.map(([n, of, l], i) => <div key={l} className={'gl' + (of != null && n !== of ? ' warn' : '')} style={{ ['--i' as any]: i }}><b>{n}</b><span>{l}</span></div>)}</div>
     <div className="days" key={anim}>
       <div className="sunday day" style={{ ['--i' as any]: 0 }}><div><h3>Prep Sunday, {fmt(addDays(ws, -1), { day: 'numeric', month: 'short' })}</h3><p style={{ marginTop: 8 }}>The day before this week starts: soak, grind, marinate and chop for the six days below.</p></div>
@@ -61,7 +62,7 @@ export function WeekView() {
 
 function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { d: number; day: Day; plan: Day[]; locks: string[]; saved: boolean; pop: string; onLock: (d: number, s: Slot) => void; onSwap: (d: number, s: Slot) => void; onPick: (d: number, picks: [Slot, string][]) => void }) {
   const { fd, ws } = useApp(); const { open } = useSheet(); const S = fd.settings, L = fd.lib.dishes, T = S.targets;
-  const t = totals(day, fd.lib, S); const fl = flags(t, S); const [fixOpen, setFixOpen] = useState(false); const lk = (k: Slot) => locks.includes(d + '.' + k);
+  const t = totals(day, fd.lib, S); const fl = flags(t, S); const [fixOpen, setFixOpen] = useState(false); const bud = useBudget(fd, plan, ws); const dayCost = bud ? bud.byDay[d] : null; const dayState = bud ? bud.dayStates[d] : 'none'; const lk = (k: Slot) => locks.includes(d + '.' + k);
   const kind = d === 5 ? 'Weekend lunch' : riceDay(d, S) ? 'Rice day' : 'Roti day';
   const dn = (id?: string | null, sm?: boolean) => id ? <button key={id} className={'dn' + (sm ? ' sm' : '')} style={col(typeOf(id, fd))} onClick={e => open(<RecipeSheet id={id} />, e.currentTarget)}>{nameOf(id, fd)}</button> : null;
   const dr = fd.lib.drinks.find(o => o.id === day.drink); const kid = S.diners.find(x => +x.age < 12);
@@ -81,7 +82,7 @@ function DayCard({ d, day, plan, locks, saved, pop, onLock, onSwap, onPick }: { 
   const lu = day.lunch || {};
   const bars: [string, number, number, boolean][] = [['Protein', t.p, T.protein, fl.includes('Low protein')], ['Fibre', t.f, T.fibre, fl.includes('Low fibre')], ['Carbs', t.c, T.carbs, fl.includes('Carb-heavy')]];
   return <article className="day" style={{ ['--i' as any]: d + 1 }}>
-    <header><div><h3>{fmt(addDays(ws, d), { weekday: 'short', day: 'numeric', month: 'short' })}</h3><span className="kind">{kind}</span></div>{!fl.length && <span className="ok">On target</span>}</header>
+    <header><div><h3>{fmt(addDays(ws, d), { weekday: 'short', day: 'numeric', month: 'short' })}</h3><span className="kind">{kind}</span></div><span className="dh-r">{dayCost != null && <span className={'dcost s-' + dayState} title={dayState === 'over' ? 'Over the daily limit' : 'Food cost for the day'}>{dayState === 'over' && <Icon n="bell" />}{rupees(dayCost)}</span>}{!fl.length && <span className="ok">On target</span>}</span></header>
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
       {row('drink', <><div className="names">{dn(day.drink)}</div>{forOthers('drink')}</>, 'dr', day.alt?.drink ? '' : alt)}
       {row('bf', <><div className="names">{dn(day.bf)}</div>{forOthers('bf')}</>, 'b', chut(day.bf))}
@@ -106,6 +107,10 @@ function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number
   const preview = useMemo(() => { if (!picks.length) return null; const inp = planInput(fd, ws); const np = picks.reduce((p, [s, id]) => applyPick(inp, p, d, s, id), plan); const t = totals(np[d], fd.lib, S); return { t, fl: flags(t, S) } }, [chosen, plan, fd]);
   const what = fl.includes('Carb-heavy') ? 'cut carbs' : fl.includes('Low protein') ? 'add protein' : 'add fibre';
   const fmtD = (v: number, n: string) => Math.abs(v) < 2 ? null : <span className={'dl ' + ((n === 'carbs' ? v < 0 : v > 0) ? 'good' : 'bad')}>{v > 0 ? '+' : '−'}{Math.round(Math.abs(v))} g {n}</span>;
+  // budget impact of each swap, for the whole family
+  const costD = (from: string | null, to: string) => { const L = fd.lib.dishes; if (!from || !L[from] || !L[to]) return null; const P = portions(S) * (['l', 'w'].includes(L[to].type) ? 1 + S.dinnerShare : 1);
+    const v = (dishCost(L[to], fd.lib, fd.prices || {}).cost - dishCost(L[from], fd.lib, fd.prices || {}).cost) * P; if (Math.abs(v) < 5) return null;
+    return <span className={'dl ' + (v < 0 ? 'good' : 'bad')}>{v > 0 ? '+' : '−'}{rupees(Math.abs(v))}</span> };
   const toggle = (f: { slot: Slot; id: string }) => setChosen(c => { const n = { ...c }; if (n[f.slot] === f.id) delete n[f.slot]; else n[f.slot] = f.id; return n });
   const finish = () => { if (picks.length) onPick(d, picks); setChosen({}); setShow(false) };
   const cancel = () => { setChosen({}); setShow(false) };
@@ -118,7 +123,7 @@ function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number
     <div className="fixgrid">{fixes.map(f => { const nm = nameOf(f.id, fd); const on = chosen[f.slot] === f.id; const other = !!chosen[f.slot] && !on;
       return <button key={f.slot + f.id} className={'fixcard' + (on ? ' on' : '') + (other ? ' dim' : '')} disabled={saved} aria-pressed={on} style={col(typeOf(f.id, fd))} onClick={() => toggle(f)}>
         <span className="fa"><Art svg={artFor(f.id, fd)} /></span>
-        <span className="fx"><small>{SLOTN[f.slot]} · instead of {nameOf(f.from || '', fd)}</small><b>{nm}</b><span className="dls">{fmtD(f.dc, 'carbs')}{fmtD(f.dp, 'protein')}{fmtD(f.df, 'fibre')}</span></span>
+        <span className="fx"><small>{SLOTN[f.slot]} · instead of {nameOf(f.from || '', fd)}</small><b>{nm}</b><span className="dls">{fmtD(f.dc, 'carbs')}{fmtD(f.dp, 'protein')}{fmtD(f.df, 'fibre')}{costD(f.from, f.id)}</span></span>
         <span className="fsel" aria-hidden="true">{on && <Icon n="check" />}</span></button> })}</div>
     {preview && <div className={'fixprev' + (preview.fl.length ? '' : ' ok')}><b>{preview.fl.length ? 'After these swaps: ' + preview.fl.join(', ').toLowerCase() : 'After these swaps: on target'}</b>
       <span>Protein {Math.round(preview.t.p)}/{T.protein} g · Carbs {Math.round(preview.t.c)}/{T.carbs} g · Fibre {Math.round(preview.t.f)}/{T.fibre} g</span></div>}
@@ -127,13 +132,3 @@ function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number
   </div>;
 }
 
-/** What this week's food costs (before what's already in the pantry), against the family's weekly budget. */
-function WeekBudget({ plan }: { plan: Day[] }) {
-  const { fd, ws, admin, go } = useApp(); const budget = +fd.settingsRow?.budget_week || 0;
-  const c = useMemo(() => weekCost(plan, fd.lib, fd.settings, fd.prices || {}, weekSkips(fd, ws)), [plan, fd, ws]);
-  if (!c.cost) return null; const pct = budget ? Math.min(100, c.cost / budget * 100) : 0; const over = budget > 0 && c.cost > budget;
-  return <div className={'budget' + (over ? ' over' : '')}><div className="bt"><span><Icon n="cart" />This week's food ≈ <b>{rupees(c.cost)}</b>{c.known < .85 && <small> (some prices missing)</small>}</span>
-      {budget ? <span>{over ? <b>{rupees(c.cost - budget)} over</b> : <>{rupees(budget - c.cost)} left</>} of {rupees(budget)}</span> : admin && <button className="lnk" onClick={() => go('settings')}>Set a weekly budget</button>}</div>
-    {budget > 0 && <div className="progress"><i style={{ width: pct + '%' }} /></div>}
-    {over && <p className="note">Tap Suggest again for a cheaper menu, or swap a few dear dishes. Prices come from your bills and typical local prices.</p>}</div>;
-}
