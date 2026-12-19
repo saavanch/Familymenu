@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
 List every purchased line. Mark is_food false for anything that is not food or a cooking ingredient. Expand short forms (e.g. "TS ARHAR DAL 1KG" → Tata Sampann, Toor Dal, 1000 g).
 Bills differ by shop: DMart and supermarket receipts (HSN, Particulars, Qty, Rate, Value columns, grouped by GST rate), BigBasket/Blinkit/Instamart/Zepto/Amazon order screenshots, local kirana bills. Use the line value actually paid (after discount), not MRP. Ignore totals, GST breakups, savings and payment lines.
 ${images.length > 1 ? `These ${images.length} images are consecutive parts of ONE long bill, from top to bottom, and neighbouring parts overlap by a few lines: list each purchased line only once.` : ''}
-Read each line exactly as printed. Do not swap in a different product: if you are unsure what an abbreviation means, keep the printed words as the product (e.g. "AL NAJUB KIMIA" → brand Al Najub, product "Kimia Dates" only if you know it; otherwise "Kimia"). Common short forms: REF = refined (oil), IODI = iodised salt, BORNVL/BORNVTA = Bournvita, PANE/PANR = paneer, POWD = powder, CRUN = crunchy, FU/FUS = fusilli, SEV = sevai, N = noodles.
+Read each line exactly as printed. Do not swap in a different product: if you are unsure what an abbreviation means, keep the printed words as the product (e.g. "AL NAJUB KIMIA" → brand Al Najub, product "Kimia Dates" only if you know it; otherwise "Kimia"). Read each line on its own: the product must come from that line's own words, never from a neighbouring line. Short forms like REF (refined), IODI (iodised), POWD (powder) are common.
 Also give printed_items and printed_total from the bill; every purchased line (food and non-food) must be listed so the count and values add up.
 Known ingredient names: ${known}`;
   const pics = images.map(u => ({ type: 'input_image', image_url: u, detail: 'high' }));
@@ -83,6 +83,14 @@ Known ingredient names: ${known}`;
   const food = (r.items || []).filter((i: any) => i.is_food && i.product);
   const bought = /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : new Date().toISOString().slice(0, 10);
   const out = [];
+  // flag lines where the product name shares nothing with what is printed, so the family can check them
+  const words = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(w => w.length >= 3);
+  const unsure = (i: any) => { const line = String(i.line || '').toLowerCase(); const flat = line.replace(/[^a-z]/g, '');
+    const brandW = words(String(i.brand || '')); const toks = line.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(t => t.length >= 2 && !brandW.some(b => b.startsWith(t) || t.startsWith(b.slice(0, 4))));
+    const syn: Record<string, string> = { hing: 'asafoetida', haldi: 'turmeric', jeera: 'cumin', dhaniya: 'coriander', atta: 'wheat', rava: 'semolina', sooji: 'semolina', suji: 'semolina', mirchi: 'chilli', elaichi: 'cardamom', gud: 'jaggery', dahi: 'curd', arhar: 'toor', tur: 'toor', methi: 'fenugreek', rai: 'mustard', sarson: 'mustard', chawal: 'rice', namak: 'salt', shakkar: 'sugar', cheeni: 'sugar', ghee: 'ghee', besan: 'gram' };
+    const pw = words(String(i.product)); if (!pw.length) return false; if (Object.entries(syn).some(([h, e]) => toks.includes(h) && pw.some(w => w.startsWith(e.slice(0, 4))))) return false;
+    // the product (not just the brand) must show up in its own printed line
+    return !pw.some(w => flat.includes(w.slice(0, 3)) || toks.some(t => w.startsWith(t))) };
   for (const i of food) {
     const name = String(i.product).trim().slice(0, 120), brand = String(i.brand || '').trim().slice(0, 80) || null, ing = String(i.ingredient || i.product).toLowerCase().trim().slice(0, 60);
     // find or add the product in the shared library
@@ -93,7 +101,7 @@ Known ingredient names: ${known}`;
         .select('id,name,brand,image_url,nutriscore,nova,health,health_notes,status,pack_qty,pack_unit').single(); p = ins.data }
     const count = Math.max(1, +i.count || 1), qty = (+i.pack_qty || 0) * count;
     if (qty > 0 && +i.total_price > 0) await db.from('family_prices').insert({ family_id, product_id: p?.id ?? null, ingredient: ing, qty, unit: i.pack_unit, price: +i.total_price, store: String(r.store || '').slice(0, 60) || null, bought_on: bought, created_by: u.user.id });
-    out.push({ line: i.line, product: name, brand, ingredient: ing, count, pack_qty: +i.pack_qty || 0, unit: i.pack_unit, qty, price: +i.total_price || 0, product_id: p?.id ?? null,
+    out.push({ line: i.line, unsure: unsure(i), product: name, brand, ingredient: ing, count, pack_qty: +i.pack_qty || 0, unit: i.pack_unit, qty, price: +i.total_price || 0, product_id: p?.id ?? null,
       image_url: p?.image_url ?? null, status: p?.status ?? 'enriching', health: p?.health ?? null, nutriscore: p?.nutriscore ?? null });
   }
   return json({ store: r.store, date: bought, skipped: (r.items || []).length - food.length, printed_items: r.printed_items || 0, printed_total: r.printed_total || 0, read_total: (r.items || []).reduce((a: number, i: any) => a + (+i.total_price || 0), 0), items: out });

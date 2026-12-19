@@ -11,7 +11,7 @@ import { rupees } from '../lib/extras';
 import { CloseBtn, Icon, useSheet } from '../lib/ui';
 import { addStock, packLabel, ProductPic } from './Pantry';
 
-interface BillItem { line: string; product: string; brand: string | null; ingredient: string; count: number; pack_qty: number; unit: 'g' | 'ml' | 'pc'; qty: number; price: number; product_id: string | null; image_url: string | null; status: string }
+interface BillItem { line: string; unsure?: boolean; product: string; brand: string | null; ingredient: string; count: number; pack_qty: number; unit: 'g' | 'ml' | 'pc'; qty: number; price: number; product_id: string | null; image_url: string | null; status: string }
 interface Bill { store: string; date: string; skipped: number; printed_items?: number; printed_total?: number; read_total?: number; items: BillItem[] }
 const READING = ['Straightening the photo…', 'Reading each line…', 'Picking out the food items…', 'Matching brands and pack sizes…', 'Working out the prices…'];
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s;
@@ -62,13 +62,15 @@ export function BillScanSheet() {
       <ul className="billitems">{bill.items.slice(0, shown).map((it, i) => <li key={i} className={i < added ? 'in' : ''} style={{ ['--i' as any]: i }}>
         <ProductPic p={{ image_url: it.image_url, name: it.product, ingredient: it.ingredient }} />
         <div className="bi"><b>{it.brand ? <span className="brand">{it.brand} </span> : null}{it.product}</b>
-          <small>{it.count > 1 ? `${it.count} × ` : ''}{it.pack_qty ? packLabel(it.pack_qty, it.unit as any) : ''}{it.price ? ` · ${rupees(it.price)}` : ''}{it.status === 'enriching' ? ' · getting details…' : ''}</small></div>
+          <small>{it.count > 1 ? `${it.count} × ` : ''}{it.pack_qty ? packLabel(it.pack_qty, it.unit as any) : ''}{it.price ? ` · ${rupees(it.price)}` : ''}{it.status === 'enriching' ? ' · getting details…' : ''}</small>
+          {it.unsure && <span className="chk"><Icon n="bell" />Check: printed as “{it.line}”</span>}</div>
         <span className="bst" aria-label={i < added ? 'Added to pantry' : 'Adding'}>{i < added ? <Icon n="check" /> : <span className="spin" />}</span></li>)}</ul>
       {stage === 'done' && <div className="billdone">
         {!!bill.printed_total && <p className={'billcheck ' + (Math.abs((bill.read_total || 0) - bill.printed_total) <= Math.max(2, bill.printed_total * .01) ? 'ok' : 'warn')}>
           {Math.abs((bill.read_total || 0) - bill.printed_total) <= Math.max(2, bill.printed_total * .01)
             ? <><Icon n="check" />Checked: every line adds up to the bill's total of {rupees(bill.printed_total)}{bill.printed_items ? ` (${bill.printed_items} lines)` : ''}.</>
             : <><Icon n="bell" />The lines read add up to {rupees(bill.read_total || 0)}, but the bill says {rupees(bill.printed_total)}. A line may have been missed: tap an item in the pantry to fix it, or scan again in better light.</>}</p>}
+        {bill.items.some(i => i.unsure) && <p className="billcheck warn"><Icon n="bell" />{bill.items.filter(i => i.unsure).length} item{bill.items.filter(i => i.unsure).length === 1 ? '' : 's'} may be misread (marked Check above). Tap them in the Pantry to fix the name if needed.</p>}
         <p><b>{bill.items.length} items added to your pantry</b>{total ? ` · ${rupees(total)} spent` : ''}.{bill.skipped > 0 ? ` ${bill.skipped} other line${bill.skipped === 1 ? '' : 's'} (not food) left out.` : ''} The prices are saved, so recipe and week costs now use what you actually pay.</p>
         {fetching > 0 && <div className="fetching"><span className="spin" aria-hidden="true" /><p><b>Still finding details for {fetching} new product{fetching === 1 ? '' : 's'}.</b> We're looking up photos, health ratings and ingredients online. This can take a few minutes, so there's no need to wait here: we'll send you a notification when it's done.</p></div>}
         <div className="sh-acts col"><button className="btn p big" onClick={close}>Done</button><button className="btn" onClick={() => { setStage('pick'); setBill(null); setShown(0); setAdded(0) }}><Icon n="camera" />Scan another bill</button></div></div>}
