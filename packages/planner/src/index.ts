@@ -354,8 +354,10 @@ export const portions = (s: Settings) => s.diners.reduce((a, d) => a + (+d.w || 
 export const childWeight = (s: Settings) => s.diners.filter(d => +d.age < 12).reduce((a, d) => a + (+d.w || 0), 0);
 export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {}, offset = 0): ShopItem[] {
   const P0 = portions(s), ds = +s.dinnerShare, at = (d: number, k: string) => Math.max(0, P0 - (skips[(d + offset) + '.' + k] || 0)); let P = P0; const m: Record<string, { n: string; u: string; q: number; cat: string; from: Set<string> }> = {};
-  const add = (i: Ingredient, k: number, from: string | null) => { if (PANTRY.includes(i.n.toLowerCase())) return; let u: string = i.u, q = i.q * k; if (u === 'tbsp') { u = 'tsp'; q *= 3 } const key = i.n.toLowerCase() + '|' + u;
-    (m[key] ??= { n: i.n, u, q: 0, cat: category(i.n), from: new Set() }).q += q; if (from) m[key].from.add(from) };
+  const add = (i: Ingredient, k: number, from: string | null) => { if (PANTRY.includes(i.n.toLowerCase())) return; let u: string = i.u, q = i.q * k; if (u === 'tbsp') { u = 'tsp'; q *= 3 }
+    // "green chilli, slit" is bought as green chilli
+    const nm = i.n.split(',')[0].trim(); const key = nm.toLowerCase() + '|' + u;
+    (m[key] ??= { n: nm, u, q: 0, cat: category(i.n), from: new Set() }).q += q; if (from) m[key].from.add(from) };
   const addDish = (id: string | null | undefined, k: number): void => { const x = id ? lib.dishes[id] : null; if (!x) return; if (x.parts?.length && x.parts.every(p => lib.dishes[p])) { x.parts.forEach(p => addDish(p, k)); return } x.ing.forEach(i => add(i, k, x.name)); for (const c of x.chut || []) { const y = lib.dishes[c]; y?.ing.forEach(i => add(i, P * .5, y.name)) } };
   plan.forEach((day, d) => { if (!day) return; const sh = (k: keyof Alt) => mainShare(day, k, lib, s); const alt = day.alt || {};
     P = at(d, 'bf'); addDish(day.bf, P * sh('bf')); addDish(alt.bf, P * (1 - sh('bf'))); P = at(d, 'snack'); addDish(day.snack, P * sh('snack')); addDish(alt.snack, P * (1 - sh('snack'))); const lu = day.lunch || {};
