@@ -94,7 +94,7 @@ export function PantryView() {
     return n > p.qty + 1e-6 ? n - p.qty : 0 };
   const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(p => isLow(p) && !shortBy(p)); const short = fd.pantry.filter(p => shortBy(p) > 0);
   useEffect(() => { if (!short.length) return; const names = short.map(p => p.name).sort();
-    notify(fid, { kind: 'short', title: names.length === 1 ? `${cap(names[0])} is short for this week` : `${names.length} pantry items are short for this week`, body: `You have less ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''} than this week's menu needs. The rest is already on your shopping list.`, link: 'shop', dedupe: `short-${ws}-${names.join(',').slice(0, 80)}` }).catch(() => { }) }, [short.map(p => p.name).join(), ws]);
+    notify(fid, { kind: 'short', title: names.length === 1 ? `${cap(names[0])} is short for this week` : `${names.length} pantry items are short for this week`, body: `You have less ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''} than this week's menu needs. The rest is already on your shopping list.`, link: 'shop', dedupe: `short-${new Date().toISOString().slice(0, 10)}` }).catch(() => { }) }, [w ? short.map(p => p.name).join() : '', ws]);
   async function toList(p: PantryRow) { const u = p.unit; const { error } = await supabase.from('shop_extra').insert({ family_id: fid, week_start: ws, name: p.name, qty: packSize(p.name, u as any), unit: u });
     if (error) return toast('Could not add: ' + error.message); qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }); toast(`${cap(p.name)} added to the shopping list (${packLabel(packSize(p.name, u as any), u as any)})`) }
   const show = (p: PantryRow) => qty(p.qty, p.unit);
