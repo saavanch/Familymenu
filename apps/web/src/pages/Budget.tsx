@@ -84,11 +84,9 @@ function Limits() {
 /** The compact budget card on the Week page; tap it to open the Budget page. */
 export function BudgetCard({ plan }: { plan: Day[] }) {
   const { fd, ws, fid, go } = useApp(); const b = useBudget(fd, plan, ws); useBudgetAlerts(b, ws, fid); if (!b) return null;
-  const pct = b.week ? Math.min(100, b.cost / b.week * 100) : 0; const max = Math.max(...b.byDay, 1);
-  return <button className={'budget2 s-' + b.weekState} onClick={() => go('budget')} aria-label={`Food budget: about ${rupees(b.cost)} this week${b.week ? ` of ${rupees(b.week)}, ${STATE_TEXT[b.weekState]}` : ''}. Open the budget page`}>
-    <span className="b2-ic"><Icon n="cart" /></span>
-    <span className="b2-main"><span className="b2-top"><b>{rupees(b.cost)}</b><span>{b.week ? `of ${rupees(b.week)} this week` : "this week's food"}</span>{b.weekState !== 'none' && <em>{STATE_TEXT[b.weekState]}</em>}</span>
-      {b.week > 0 ? <span className="progress"><i style={{ width: pct + '%' }} /></span> : <span className="b2-set">Set a budget</span>}</span>
-    <span className="b2-days" aria-hidden="true">{b.byDay.map((c, i) => <i key={i} className={'s-' + b.dayStates[i]} style={{ height: Math.max(12, c / max * 100) + '%' }} />)}</span>
-    <Icon n="right" /></button>;
+  const pct = b.week ? Math.min(100, b.cost / b.week * 100) : 0;
+  return <button className={'budget3 s-' + b.weekState} onClick={() => go('budget')} aria-label={`Food budget: about ${rupees(b.cost)} this week${b.week ? ` of ${rupees(b.week)}, ${STATE_TEXT[b.weekState]}` : ''}. Open the budget page`}>
+    <Icon n="cart" /><b>{rupees(b.cost)}</b><span className="b3-of">{b.week ? `of ${rupees(b.week)}` : "this week's food"}</span>
+    {b.weekState !== 'none' && <em>{STATE_TEXT[b.weekState]}</em>}{!b.week && <span className="b3-set">Set a budget</span>}
+    <Icon n="right" />{b.week > 0 && <span className="b3-line" aria-hidden="true"><i style={{ width: pct + '%' }} /></span>}</button>;
 }

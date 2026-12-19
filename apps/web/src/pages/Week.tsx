@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, dishCost, portions, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
@@ -46,10 +47,11 @@ export function WeekView() {
     <WeekNav />
     <div className="wkhead"><div><h1>{fmt(ws, { day: 'numeric', month: 'short' })} to {fmt(addDays(ws, 5), { day: 'numeric', month: 'short' })}</h1>
       <div className="sub"><span className={'st ' + (saved ? 'saved' : 'draft')}>{saved ? 'Saved' : 'Draft, not saved yet'}</span><span>{saved ? 'This week counts for rotation.' : 'Lock what you like, then suggest again for the rest.'}</span></div></div>
-      <div className="acts">{saved ? (admin && <button className="btn" onClick={() => save({ status: 'draft' })}><Icon n="undo" />Edit again</button>) : <>
+      <div className="acts">{saved ? null : <>
         <button className="btn" onClick={regen}><Icon n="refresh" />Suggest again</button>
         {admin && <button className="btn p" onClick={() => save({ status: 'saved' }, 'Week saved. It now counts for rotation.')}><Icon n="check" />Save week</button>}</>}</div></div>
     <BudgetCard plan={w.plan} />
+    {saved && admin && createPortal(<button className="fab fab-sm" onClick={() => save({ status: 'draft' }, 'You can change this week again. Save it when you are done.')} aria-label="Edit this week again" title="Edit this week again"><Icon n="edit" /><span>Edit</span></button>, document.body)}
     <div className="glance">{gl.map(([n, of, l], i) => <div key={l} className={'gl' + (of != null && n !== of ? ' warn' : '')} style={{ ['--i' as any]: i }}><b>{n}</b><span>{l}</span></div>)}</div>
     <div className="days" key={anim}>
       <div className="sunday day" style={{ ['--i' as any]: 0 }}><div><h3>Prep Sunday, {fmt(addDays(ws, -1), { day: 'numeric', month: 'short' })}</h3><p style={{ marginTop: 8 }}>The day before this week starts: soak, grind, marinate and chop for the six days below.</p></div>

@@ -66,13 +66,23 @@ export function ingredientNames(fd: FamilyData) {
 export async function addStock(fid: string, uid: string, fd: FamilyData, items: { n: string; u: string; q: number }[]) {
   for (const it of items) {
     const u = (it.u === 'tbsp' ? 'tsp' : it.u) as PantryRow['unit']; const q = it.u === 'tbsp' ? it.q * 3 : it.q; const name = it.n.toLowerCase().trim();
-    const ex = fd.pantry.find(p => p.name.toLowerCase() === name && p.unit === u);
-    const { error } = ex ? await supabase.from('pantry_items').update({ qty: Math.round((ex.qty + q) * 100) / 100, updated_by: uid }).eq('id', ex.id)
+    // one line per thing: same name in another unit is converted into the existing line
+    let ex = fd.pantry.find(p => normName(p.name) === normName(name) && p.unit === u); let add = q;
+    if (!ex) { const o = fd.pantry.find(p => normName(p.name) === normName(name) && convert(name, 1, u, p.unit) != null); if (o) { ex = o; add = convert(name, q, u, o.unit)! } }
+    const { error } = ex ? await supabase.from('pantry_items').update({ qty: Math.round((ex.qty + add) * 100) / 100, updated_by: uid }).eq('id', ex.id)
       : await supabase.from('pantry_items').insert({ family_id: fid, name, unit: u, qty: Math.round(q * 100) / 100, updated_by: uid });
     if (error) throw error;
   }
 }
 
+/** "Tomatoes" and "tomato" are one thing. */
+export const normName = (n: string) => { const x = n.toLowerCase().trim(); return x.endsWith('oes') ? x.slice(0, -2) : x.endsWith('ies') ? x.slice(0, -3) + 'y' : x.length > 4 && x.endsWith('s') && !x.endsWith('ss') ? x.slice(0, -1) : x };
+/** Amount in another unit when it can be worked out (pieces ⇄ grams for countable things, teaspoons ⇄ grams). */
+export function convert(n: string, q: number, from: string, to: string): number | null {
+  if (from === to) return q; const g = pieceG(n);
+  if (g && from === 'pc' && to === 'g') return q * g; if (g && from === 'g' && to === 'pc') return q / g;
+  if (from === 'tsp' && to === 'g') return q * G_PER_TSP; if (from === 'g' && to === 'tsp') return q / G_PER_TSP; return null;
+}
 /** Undo for addStock: takes the same amounts back out (never below zero). */
 export async function takeStock(fid: string, uid: string, items: { n: string; u: string; q: number }[]) {
   const { data } = await supabase.from('pantry_items').select('id,name,unit,qty').eq('family_id', fid);
@@ -93,6 +103,12 @@ export function PantryView() {
     if (!n && g && p.unit === 'pc' && need[p.name + '|g']) n = need[p.name + '|g'].q / g; if (!n && g && p.unit === 'g' && need[p.name + '|pc']) n = need[p.name + '|pc'].q * g;
     return n > p.qty + 1e-6 ? n - p.qty : 0 };
   const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(p => isLow(p) && !shortBy(p)); const short = fd.pantry.filter(p => shortBy(p) > 0);
+  // tidy up: duplicates of the same thing (curry leaves in pieces and in grams) become one line
+  useEffect(() => { const groups: Record<string, PantryRow[]> = {}; for (const p of fd.pantry) (groups[normName(p.name)] ??= []).push(p);
+    const jobs = Object.values(groups).filter(g => g.length > 1).map(async g => { const main = g.reduce((a, b) => (convert(a.name, a.qty, a.unit, 'g') ?? a.qty) >= (convert(b.name, b.qty, b.unit, 'g') ?? b.qty) ? a : b);
+      let total = main.qty; const drop: string[] = []; for (const o of g) { if (o.id === main.id) continue; const c = convert(o.name, o.qty, o.unit, main.unit); if (c == null) continue; total += c; drop.push(o.id) }
+      if (!drop.length) return; await supabase.from('pantry_items').update({ qty: Math.round(total * 100) / 100, updated_by: uid }).eq('id', main.id); await supabase.from('pantry_items').delete().in('id', drop) });
+    if (jobs.length) Promise.all(jobs).then(() => refresh(qc, fid)).catch(() => { }) }, [fd.pantry.map(p => p.id + p.qty).join()]);
   useEffect(() => { if (!short.length) return; const names = short.map(p => p.name).sort();
     notify(fid, { kind: 'short', title: names.length === 1 ? `${cap(names[0])} is short for this week` : `${names.length} pantry items are short for this week`, body: `You have less ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''} than this week's menu needs. The rest is already on your shopping list.`, link: 'shop', dedupe: `short-${new Date().toISOString().slice(0, 10)}` }).catch(() => { }) }, [w ? short.map(p => p.name).join() : '', ws]);
   // items already sent to the list this week stay out of "Needs more"
@@ -160,6 +176,7 @@ function PantryItemSheet({ p }: { p: PantryRow }) {
         <p>When you have this much or less, it shows under <b>Running low</b> at the top of your pantry, so you remember to buy more.</p>
         <div className="custom-row"><label className="pq"><input type="number" min="0" step="any" inputMode="decimal" placeholder="e.g. 200" value={low} onChange={e => setLow(e.target.value)} aria-label={'Remind me at this amount, in ' + ul} /><span>{ul}</span></label>
           {low && <button className="lnk" onClick={() => setLow('')}>No reminder</button>}</div></div>
+      <PriceBox name={p.name} unit={p.unit} />
       <div className="sh-acts col"><button className="btn p big" onClick={save}>Save</button>
         <button className="btn g" onClick={del}><Icon n="trash" />{sure ? 'Tap again to take it out' : 'Take out of the pantry'}</button></div>
     </div></div>;
@@ -211,4 +228,22 @@ export function ProductPic({ p, big }: { p: Pick<Product, 'image_url' | 'name' |
 export async function libraryAdd(name: string, unit: string, brand: string | null = null) {
   const { data: u } = await supabase.auth.getUser(); if (!u?.user) return;
   await supabase.from('products').insert({ name: name.slice(0, 120), brand, ingredient: name.toLowerCase().slice(0, 60), pack_unit: ['g', 'ml', 'pc'].includes(unit) ? unit : 'g', status: 'enriching', source: 'user', created_by: u.user.id });
+}
+
+/** Optional: what this family pays (brands differ a lot: Akshayakalpa vs Nandini milk), so costs and the budget are closer to real. */
+const PER: [string, number, 'g' | 'ml' | 'pc'][] = [['1 kg', 1000, 'g'], ['500 g', 500, 'g'], ['100 g', 100, 'g'], ['1 litre', 1000, 'ml'], ['500 ml', 500, 'ml'], ['1 piece', 1, 'pc'], ['12 pieces', 12, 'pc']];
+function PriceBox({ name, unit }: { name: string; unit: string }) {
+  const { fd, fid, uid } = useApp(); const qc = useQueryClient(); const toast = useToast();
+  const now = fd.prices?.[name.toLowerCase()]; const mine = [...(fd.paid || [])].reverse().find(r => r.ingredient.toLowerCase() === name.toLowerCase());
+  const defIdx = Math.max(0, PER.findIndex(x => x[2] === (now?.u || (unit === 'tsp' ? 'g' : unit)))); const [per, setPer] = useState(defIdx); const [price, setPrice] = useState(''); const [brand, setBrand] = useState(mine?.store || '');
+  const shown = now ? (now.u === 'pc' ? `₹${Math.round(now.per)} a piece` : now.u === 'ml' ? `₹${Math.round(now.per * 1000)} a litre` : `₹${Math.round(now.per * 1000)} a kg`) : null;
+  async function save() { const v = +price; if (!(v > 0)) return toast('Enter the price you pay'); const [, q, u] = PER[per];
+    const { error } = await supabase.from('family_prices').insert({ family_id: fid, ingredient: name.toLowerCase(), qty: q, unit: u, price: v, store: brand.trim().slice(0, 60) || null, bought_on: new Date().toISOString().slice(0, 10), created_by: uid });
+    if (error) return toast('Could not save the price: ' + error.message); setPrice(''); refresh(qc, fid); toast(`Saved: ₹${v} for ${PER[per][0]}${brand ? ' of ' + brand : ''}. Costs and the budget now use it.`) }
+  return <div className="remind pricebox"><h3><Icon n="cart" />What you pay <small>(optional)</small></h3>
+    <p>{mine ? <>Using <b>your price</b>{mine.store ? ` (${mine.store})` : ''}: {shown}.</> : shown ? <>Using a typical local price: <b>{shown}</b>. Add yours for a closer budget; brands can differ a lot.</> : 'Add the price you usually pay for a closer budget.'}</p>
+    <div className="custom-row"><span className="rs">₹</span><label className="pq"><input type="number" min="0" step="any" inputMode="decimal" placeholder="Price" value={price} onChange={e => setPrice(e.target.value)} aria-label="Price in rupees" /></label>
+      <span className="for">for</span><select value={per} onChange={e => setPer(+e.target.value)} aria-label="For how much">{PER.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select></div>
+    <div className="custom-row" style={{ marginTop: 8 }}><input className="brandin" placeholder="Brand (optional), e.g. Akshayakalpa" value={brand} onChange={e => setBrand(e.target.value)} aria-label="Brand" />
+      <button className="btn p" onClick={save}>Save price</button></div></div>;
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { addDays, applyPantry, category, CATEGORIES, inUnit, lineCost, pieceG, portions, qty, shopping, type ShopItem } from '@family-menu/planner';
+import { addDays, applyPantry, buyAmount, category, CATEGORIES, inUnit, lineCost, pieceG, portions, qty, shopping, type ShopItem } from '@family-menu/planner';
 import { useApp } from '../App';
 import { useWeek, weekSkips } from '../lib/data';
 import { Art, CloseBtn, Icon, useSheet, useToast } from '../lib/ui';
@@ -27,7 +27,9 @@ export function ShopView() {
   const xq = useQuery({ queryKey: ['shop_extra', fid, ws], queryFn: async () => { const { data, error } = await supabase.from('shop_extra').select('id,name,qty,unit').eq('family_id', fid).eq('week_start', ws).order('created_at'); if (error) throw error; return data || [] } });
   const extras: (ShopItem & { extra?: string })[] = (xq.data || []).map((r: any) => ({ key: 'x:' + r.id, extra: r.id, n: r.name, u: r.unit, q: +r.qty, cat: category(r.name), from: [] }));
   const all0 = applyPantry(shopping(w.plan, fd.lib, fd.settings, weekSkips(fd, ws)), fd.pantry); const all = all0.filter(i => !removed.has(i.key));
-  const items: (ShopItem & { edited?: boolean; extra?: string })[] = [...all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => ({ ...i, q: edits[i.key] ?? i.need, edited: edits[i.key] != null })), ...extras.filter(i => !gone.has(i.key))];
+  // each line shows what to buy (a usual pack, or loose produce rounded up), with what the recipes need underneath
+  const items: (ShopItem & { edited?: boolean; extra?: string; need?: number; pack?: string })[] = [...all.filter(i => (edits[i.key] ?? i.need) > 1e-9 && !gone.has(i.key)).map(i => { const b = buyAmount(i.n, i.need, i.u, i.cat);
+    return { ...i, q: edits[i.key] ?? b.q, need: i.need, edited: edits[i.key] != null, pack: !b.loose && b.packs ? (b.packs > 1 ? `${b.packs} × ${qty(b.pack!, i.u)}` : 'pack') : '' } }), ...extras.filter(i => !gone.has(i.key))];
   const listCost = items.reduce((a, i) => a + (lineCost(i.n, i.q, i.u, fd.prices || {}) || 0), 0);
   const show = (i: ShopItem) => { const v = inUnit(i.n, i.q, i.u, prefUnit(fd, i.n)); return qty(v.q, v.u) };
   const stockOf = Object.fromEntries(all.map(i => [i.key, i.stock]));
@@ -36,7 +38,10 @@ export function ShopView() {
     if (!list.length) return; setBusy(true); setGone(g => new Set([...g, ...list.map(i => i.key)]));
     const add = list.map(i => ({ n: i.n, u: i.u, q: i.q }));
     try {
-      await addStock(fid, uid, fd, add); await dropExtras(list); await qc.invalidateQueries({ queryKey: ['family', fid] });
+      await addStock(fid, uid, fd, add); await dropExtras(list);
+      // a changed amount must not keep the line on the list once it's in the pantry
+      const ek = list.filter(i => edits[i.key] != null).map(i => i.key); if (ek.length) { await supabase.from('shop_edits').delete().eq('family_id', fid).eq('week_start', ws).in('item_key', ek); qc.setQueryData(['shop_edits', fid, ws], (o: Record<string, number> = {}) => { const n = { ...o }; ek.forEach(k => delete n[k]); return n }) }
+      await qc.invalidateQueries({ queryKey: ['family', fid] });
       setSel(new Set()); try { localStorage.setItem(HINT, '1') } catch { /* ignore */ } setHint(false);
       const what = list.length === 1 ? `${cap(list[0].n)} (${show(list[0])})` : `${list.length} items`;
       toast(`${what} moved to the pantry`, { label: 'Undo', run: async () => { await takeStock(fid, uid, add); await putExtras(list); await qc.invalidateQueries({ queryKey: ['family', fid] }); toast('Moved back to the list') } });
@@ -95,7 +100,7 @@ export function ShopView() {
   </>;
 }
 
-function SwipeRow({ i, fd, selected, onToggle, onSwipe, onDelete, onOpen, shown }: { i: ShopItem & { edited?: boolean }; fd: any; selected: boolean; onToggle: () => void; onSwipe: () => void; onDelete: () => void; onOpen: (el: Element) => void; shown: string }) {
+function SwipeRow({ i, fd, selected, onToggle, onSwipe, onDelete, onOpen, shown }: { i: ShopItem & { edited?: boolean; need?: number; pack?: string }; fd: any; selected: boolean; onToggle: () => void; onSwipe: () => void; onDelete: () => void; onOpen: (el: Element) => void; shown: string }) {
   const ref = useRef<HTMLDivElement>(null); const st = useRef<{ x: number; y: number; dx: number; on: boolean; lock: '' | 'x' | 'y' } | null>(null); const [dx, setDx] = useState(0); const [out, setOut] = useState(false);
   const W = () => ref.current?.offsetWidth || 300;
   const down = (e: React.PointerEvent) => { if ((e.target as HTMLElement).closest('.cb')) return; st.current = { x: e.clientX, y: e.clientY, dx: 0, on: true, lock: '' } };
@@ -114,7 +119,7 @@ function SwipeRow({ i, fd, selected, onToggle, onSwipe, onDelete, onOpen, shown 
       role="button" tabIndex={0} aria-label={`${cap(i.n)}, ${shown}. Open to change`} onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(ref.current!) } }}>
       <button className="cb" onClick={e => { e.stopPropagation(); onToggle() }} aria-label={(selected ? 'Unselect ' : 'Select ') + i.n} aria-pressed={selected}><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></button>
       <Art svg={ingPic(i.n, fd)} /><span className="nm">{cap(i.n)}</span>
-      <span className="q">{shown}{i.edited && <i className="edot" title="Changed by you" />}</span>
+      <span className="q"><span className="qb">{shown}{i.edited && <i className="edot" title="Changed by you" />}</span>{i.need != null && !i.edited && Math.abs(i.need - i.q) > 1e-6 && <small>{i.pack && i.pack !== 'pack' ? i.pack + ' · ' : ''}need {qty(i.need, i.u)}</small>}</span>
     </div></div>;
 }
 
@@ -132,7 +137,7 @@ function ItemSheet({ i, fd, stock, unit, onAmount, onUnit, onMove, onRemove }: {
   const save = () => { const n = +v; if (!(n >= 0)) return; onAmount(conv(n, u, i.u)); close() };
   return <div className="itemsheet"><div className="sh-top plain"><CloseBtn /><Art svg={ingPic(i.n, fd)} /><h2>{cap(i.n)}</h2></div>
     <div className="in">
-      <label className="bigq-label" htmlFor="bigq">How much to buy</label>
+      <label className="bigq-label" htmlFor="bigq">How much to buy</label>{(i as any).need != null && <p className="note needline">This week's recipes need {qty((i as any).need, i.u)}{(i as any).pack ? '; the amount below is the usual pack' : ''}.</p>}
       <div className="bigq"><button type="button" className="stepb" aria-label="Less" onClick={() => setV(String(Math.max(0, round((+v || 0) - step, u))))}>−</button>
         <input id="bigq" type="number" inputMode="decimal" min="0" step="any" value={v} onChange={e => setV(e.target.value)} onKeyDown={e => e.key === 'Enter' && save()} />
         <button type="button" className="stepb" aria-label="More" onClick={() => setV(String(round((+v || 0) + step, u)))}>+</button></div>
@@ -142,7 +147,7 @@ function ItemSheet({ i, fd, stock, unit, onAmount, onUnit, onMove, onRemove }: {
         {i.edited && <button className="btn" onClick={() => { onAmount(null); close() }}>Use the plan's amount</button>}</div>
       {(stock > 0 || !!i.from.length) && <div className="iteminfo">{stock > 0 && <p><b>Already at home:</b> {qty(stock, i.u)}, so the list asks only for the rest.</p>}
         {!!i.from.length && <p><b>Used in:</b> {i.from.join(', ')}</p>}</div>}
-      {price != null && price > 0 && <p className="note"><b>About {rupees(price)}</b> for this amount{paid ? `, from your ${paid.store || 'last'} bill (${new Date(paid.bought_on).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })})` : ', at typical local prices'}.</p>}
+      {price != null && price > 0 && <div className="bigprice"><b>{rupees(price)}</b><span>about, for {qty(i.q, i.u)}{paid ? ` · from your ${paid.store || 'last'} bill (${new Date(paid.bought_on).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })})` : ' · typical local price'}</span></div>}
       <StoreLinks q={i.n} />
       <div className="sh-acts"><button className="btn" onClick={() => { close(); onMove() }}><Icon n="box" />Bought it: move to pantry</button>
         <button className="btn g" onClick={() => { close(); onRemove() }}><Icon n="trash" />Not needed this week</button></div>

@@ -367,6 +367,11 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
   // one row per ingredient: the same thing counted in pieces by one recipe and weighed by another is merged into grams
   for (const [key, x] of Object.entries(m)) { if (x.u !== 'pc') continue; const g = pieceG(x.n); const gk = x.n.toLowerCase() + '|g'; if (!g || !m[gk]) continue;
     m[gk].q += x.q * g; for (const f of x.from) m[gk].from.add(f); delete m[key] }
+  // teaspoons of something also weighed in grams elsewhere → one line in grams
+  for (const [key, x] of Object.entries(m)) { if (x.u !== 'tsp') continue; const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q * 2.5; for (const f of x.from) m[gk].from.add(f); delete m[key] }
+  // "tomatoes" and "tomato" are the same thing
+  for (const [key, x] of Object.entries(m)) { const [n, u] = key.split('|'); const sing = n.endsWith('es') && m[n.slice(0, -2) + '|' + u] ? n.slice(0, -2) : n.endsWith('s') && n.length > 4 && m[n.slice(0, -1) + '|' + u] ? n.slice(0, -1) : null;
+    if (!sing) continue; const k2 = sing + '|' + u; m[k2].q += x.q; for (const f of x.from) m[k2].from.add(f); delete m[key] }
   return Object.entries(m).filter(([, x]) => x.q > 0).map(([key, x]) => ({ key, n: x.n, u: x.u, q: x.q, cat: x.cat, from: [...x.from] }));
 }
 /** Ingredients one day of the plan uses (for taking stock out of the pantry when it is cooked). */
@@ -375,11 +380,14 @@ export interface PantryItem { name: string; unit: string; qty: number }
 const unitKey = (u: string) => (u === 'tbsp' ? 'tsp' : u);
 /** Take what the pantry already holds off the shopping list. `stock` is how much came from the pantry. */
 export function applyPantry(items: ShopItem[], pantry: PantryItem[]): (ShopItem & { stock: number; need: number })[] {
-  const left: Record<string, number> = {}; for (const p of pantry) { const k = p.name.toLowerCase().trim() + '|' + unitKey(p.unit); left[k] = (left[k] || 0) + (+p.qty || 0) * (p.unit === 'tbsp' ? 3 : 1) }
-  return items.map(i => { const n = i.n.toLowerCase().trim(); const k = n + '|' + i.u; let stock = Math.min(i.q, left[k] || 0); if (stock) left[k] -= stock;
-    // stock kept in the other unit (3 bananas at home cover 360 g of banana)
-    const pg = pieceG(n); const o = i.u === 'g' ? 'pc' : i.u === 'pc' ? 'g' : '';
-    if (pg && o && stock < i.q && left[n + '|' + o]) { const f = i.u === 'g' ? pg : 1 / pg; const take = Math.min(i.q - stock, left[n + '|' + o] * f); left[n + '|' + o] -= take / f; stock += take }
+  const nn = (x: string) => { x = x.toLowerCase().trim(); return x.endsWith('oes') ? x.slice(0, -2) : x.endsWith('ies') ? x.slice(0, -3) + 'y' : x.length > 4 && x.endsWith('s') && !x.endsWith('ss') ? x.slice(0, -1) : x };
+  const left: Record<string, number> = {}; for (const p of pantry) { const k = nn(p.name) + '|' + unitKey(p.unit); left[k] = (left[k] || 0) + (+p.qty || 0) * (p.unit === 'tbsp' ? 3 : 1) }
+  return items.map(i => { const n = nn(i.n); const k = n + '|' + i.u; let stock = Math.min(i.q, left[k] || 0); if (stock) left[k] -= stock;
+    // stock kept in another unit (3 bananas cover 360 g of banana; grams of a spice cover teaspoons)
+    const pg = pieceG(n); const others: [string, number][] = [];
+    if (pg && i.u === 'g') others.push(['pc', pg]); if (pg && i.u === 'pc') others.push(['g', 1 / pg]);
+    if (i.u === 'tsp') others.push(['g', 1 / 2.5]); if (i.u === 'g') others.push(['tsp', 2.5]);
+    for (const [o, f] of others) { if (stock >= i.q || !left[n + '|' + o]) continue; const take = Math.min(i.q - stock, left[n + '|' + o] * f); left[n + '|' + o] -= take / f; stock += take }
     return { ...i, stock, need: Math.max(0, i.q - stock) } });
 }
 /** Expand per-person skips into the portion weight skipped per day and slot. */
@@ -401,6 +409,19 @@ export function pieceG(name: string): number | null { const n = name.toLowerCase
 export function inUnit(name: string, q: number, u: string, want?: string): { q: number; u: string } {
   const g = pieceG(name); if (!g || !want || want === u) return { q, u };
   if (u === 'g' && want === 'pc') return { q: q / g, u: 'pc' }; if (u === 'pc' && want === 'g') return { q: q * g, u: 'g' }; return { q, u };
+}
+/** What to actually buy: loose vegetables and fruit a little over what's needed; packets in the smallest usual pack that covers it
+ * (or the family's own pack size when known). */
+const PACKS: Record<string, number[]> = { g: [50, 100, 200, 250, 500, 1000, 2000, 5000], ml: [200, 500, 1000, 2000, 5000], tsp: [20, 40, 80, 200] };
+export function buyAmount(n: string, q: number, u: string, cat: string, myPack?: number): { q: number; packs?: number; pack?: number; loose: boolean } {
+  if (q <= 0) return { q: 0, loose: true };
+  if (u === 'pc') return { q: Math.ceil(q - 1e-6), loose: true };
+  const loose = cat === 'veg' || cat === 'fruit' || cat === 'meat' || /leaves|coriander|mint|curry leaf/.test(n.toLowerCase());
+  if (loose) { const step = q > 1000 ? 250 : 50; return { q: Math.ceil(q / step - 1e-6) * step, loose: true } }
+  if (myPack && myPack > 0) { const packs = Math.ceil(q / myPack - 1e-6); return { q: packs * myPack, packs, pack: myPack, loose: false } }
+  const ladder = PACKS[u] || []; const fit = ladder.find(p => p >= q - 1e-6);
+  if (fit) return { q: fit, packs: 1, pack: fit, loose: false };
+  const big = ladder[ladder.length - 1] || q; const packs = Math.ceil(q / big - 1e-6); return { q: packs * big, packs, pack: big, loose: false };
 }
 export function qty(q: number, u: string) {
   if (u === 'pc') { const n = Math.ceil(q - 1e-9); return n + (n === 1 ? ' pc' : ' pcs') }
