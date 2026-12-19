@@ -37,12 +37,13 @@ export function StoreLinks({ q }: { q: string }) {
 
 /* ---------- notifications ---------- */
 export interface Note { id: string; kind: string; title: string; body: string | null; link: string | null; read_by: string[]; created_at: string }
-export function useNotes(fid: string) {
+export function useNotes(fid: string, live = false) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['notifications', fid], queryFn: async () => { const { data, error } = await supabase.from('notifications').select('id,kind,title,body,link,read_by,created_at').eq('family_id', fid).order('created_at', { ascending: false }).limit(50); if (error) return [] as Note[]; return (data || []) as Note[] }, staleTime: 30_000 });
-  useEffect(() => { const ch = supabase.channel('notes-' + fid).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `family_id=eq.${fid}` }, p => {
+  // only one live connection (the bell's); a second subscribe on the same channel would throw
+  useEffect(() => { if (!live) return; const ch = supabase.channel('notes-' + fid + '-' + Math.random().toString(36).slice(2, 7)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `family_id=eq.${fid}` }, p => {
       qc.setQueryData(['notifications', fid], (o: Note[] = []) => [p.new as Note, ...o.filter(n => n.id !== (p.new as Note).id)]); popUp(p.new as Note) }).subscribe();
-    return () => { supabase.removeChannel(ch) } }, [fid]);
+    return () => { supabase.removeChannel(ch) } }, [fid, live]);
   return q;
 }
 /** Shows a pop-up for a new notification: inside the app always, and from the phone or computer too when allowed. */
@@ -54,7 +55,7 @@ export async function notify(fid: string, n: { kind: string; title: string; body
   await supabase.from('notifications').insert({ family_id: fid, user_id: n.me ?? null, kind: n.kind, title: n.title, body: n.body ?? null, link: n.link ?? null, dedupe: n.dedupe ?? null });
 }
 export function NotesBell({ fid, uid, go }: { fid: string; uid: string; go: (v: any) => void }) {
-  const q = useNotes(fid); const { open } = useSheet(); const unread = (q.data || []).filter(n => !n.read_by.includes(uid)).length;
+  const q = useNotes(fid, true); const { open } = useSheet(); const unread = (q.data || []).filter(n => !n.read_by.includes(uid)).length;
   return <button className="ib bell" onClick={e => open(<NotesPanel fid={fid} uid={uid} go={go} />, e.currentTarget)} aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'}>
     <Icon n="bell" />{unread > 0 && <span className="badge" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}</button>;
 }
