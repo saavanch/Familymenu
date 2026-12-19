@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit, suggestFixes, applyPick, dishCost, weekCost, dishHealth, ingredientHealth, productHealth, type Prices } from '../src';
+import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit, suggestFixes, applyPick, buyAmount, dishCost, weekCost, dishHealth, ingredientHealth, productHealth, type Prices } from '../src';
 import starter from '../../catalogue/src/starter.json';
 
 const lib: Library = { dishes: Object.fromEntries((starter as any).dishes.map((d: any) => [d.id, d])), fruits: (starter as any).fruits, drinks: (starter as any).drinks, enabled: () => true };
@@ -109,4 +109,10 @@ describe('cost and budget', () => {
 describe('health', () => {
   it('scores within 0-100 with a level and reasons', () => { for (const d of Object.values(lib.dishes)) { const h = dishHealth(d, lib); expect(h.score).toBeGreaterThanOrEqual(0); expect(h.score).toBeLessThanOrEqual(100); expect(h.level).toBeGreaterThanOrEqual(1) } });
   it('greens beat sugar, Nutri-Score A beats E', () => { expect(ingredientHealth('spinach').score).toBeGreaterThan(ingredientHealth('sugar').score); expect(productHealth('a', 1).score).toBeGreaterThan(productHealth('e', 4).score) });
+});
+
+describe('what to buy', () => {
+  it('packs, loose produce and tiny amounts', () => {
+    expect(buyAmount('toor dal', 330, 'g', 'dal').q).toBe(500); expect(buyAmount('onion', 330, 'g', 'veg').q).toBe(350);
+    expect(buyAmount('saffron', .1, 'g', 'spice').q).toBe(1); expect(buyAmount('rice', 6200, 'g', 'grain').q).toBe(10000); expect(buyAmount('egg', 7.2, 'pc', 'dairy').q).toBe(8) });
 });

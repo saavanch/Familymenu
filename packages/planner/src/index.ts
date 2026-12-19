@@ -419,7 +419,8 @@ export function buyAmount(n: string, q: number, u: string, cat: string, myPack?:
   const loose = cat === 'veg' || cat === 'fruit' || cat === 'meat' || /leaves|coriander|mint|curry leaf/.test(n.toLowerCase());
   if (loose) { const step = q > 1000 ? 250 : 50; return { q: Math.ceil(q / step - 1e-6) * step, loose: true } }
   if (myPack && myPack > 0) { const packs = Math.ceil(q / myPack - 1e-6); return { q: packs * myPack, packs, pack: myPack, loose: false } }
-  const ladder = PACKS[u] || []; const fit = ladder.find(p => p >= q - 1e-6);
+  // tiny amounts (saffron, a pinch of a spice) come in small packs
+  const ladder = u === 'g' && q < 10 ? [1, 2, 5, 10] : u === 'ml' && q < 50 ? [10, 20, 50] : PACKS[u] || []; const fit = ladder.find(p => p >= q - 1e-6);
   if (fit) return { q: fit, packs: 1, pack: fit, loose: false };
   const big = ladder[ladder.length - 1] || q; const packs = Math.ceil(q / big - 1e-6); return { q: packs * big, packs, pack: big, loose: false };
 }
