@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient, QueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import { generate, DEFAULT_SETTINGS, dishLevel, type Diet, addDays, dayNum, skipWeights, type Skips, type Dish, type Fruit, type Drink, type Library, type Plan, type Settings, type PlanInput } from '@family-menu/planner';
+import { generate, DEFAULT_SETTINGS, dishLevel, type Diet, type Prices, addDays, dayNum, skipWeights, type Skips, type Dish, type Fruit, type Drink, type Library, type Plan, type Settings, type PlanInput } from '@family-menu/planner';
 
 /* ---------- row types ---------- */
 export interface Family { id: string; name: string; timezone: string; locale: string; primary_admin_id: string; referral_code: string }
@@ -11,7 +11,7 @@ export interface DinerRow { id: string; label: string; age: number; is_adult: bo
 export interface PantryRow { id: string; name: string; unit: 'g' | 'ml' | 'pc' | 'tsp'; qty: number; low_at: number; updated_at: string }
 export interface SkipRow { diner_id: string; day: string; slot: string }
 export interface FamilyData {
-  settingsRow: any; settings: Settings; diners: DinerRow[]; lib: Library; fits: (id: string) => boolean; mine: { has: (id: string) => boolean; curated: boolean }; stateOff: string[]; dishRows: Record<string, { rowId: string; scope: string; origin: string | null; owner: string | null }>;
+  settingsRow: any; settings: Settings; diners: DinerRow[]; lib: Library; prices: Prices; paid: { ingredient: string; qty: number; unit: string; price: number; store: string | null; bought_on: string }[]; fits: (id: string) => boolean; mine: { has: (id: string) => boolean; curated: boolean }; stateOff: string[]; dishRows: Record<string, { rowId: string; scope: string; origin: string | null; owner: string | null }>;
   fruitRows: Fruit[]; drinkRows: Drink[]; weeks: Record<string, WeekRow>; flags: Record<string, any>;
   pantry: PantryRow[]; favs: { diner_id: string; dish_id: string }[]; skips: SkipRow[]; cooked: Set<string>; superAdmin: boolean;
 }
@@ -74,7 +74,11 @@ export async function loadFamily(fid: string): Promise<FamilyRaw> {
   const off = new Set((state as any[]).filter(s => !s.enabled).map(s => s.dish_id));
   const byRow: Record<string, string> = {}; for (const [id, m] of Object.entries(dishRows)) byRow[m.rowId] = id;
   const mineIds = (state as any[]).filter(s => s.enabled && byRow[s.dish_id]).map(s => byRow[s.dish_id]);
-  const stRows = await Promise.all([supabase.from('starter_fruits').select('id,photo_url'), supabase.from('starter_drinks').select('id,photo_url')]);
+  const [stRows, typ, fp] = await Promise.all([Promise.all([supabase.from('starter_fruits').select('id,photo_url'), supabase.from('starter_drinks').select('id,photo_url')]),
+    supabase.from('ingredient_prices').select('ingredient,unit,per_unit'), supabase.from('family_prices').select('ingredient,qty,unit,price,store,bought_on').eq('family_id', fid).order('bought_on', { ascending: true }).limit(2000)]);
+  // what things cost: typical prices first, then what this family actually paid (latest bill wins)
+  const prices: Prices = {}; for (const r of (typ.data || []) as any[]) prices[r.ingredient] = { u: r.unit, per: +r.per_unit };
+  for (const r of (fp.data || []) as any[]) if (+r.qty > 0) prices[String(r.ingredient).toLowerCase()] = { u: r.unit, per: +r.price / +r.qty };
   const stP: Record<string, string> = {}; for (const r of stRows) for (const x of (r.data ?? []) as any[]) if (x.photo_url) stP[x.id] = x.photo_url;
   const fr: Fruit[] = (fruits as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, q: +r.quantity, u: r.unit, enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id], regions: r.regions || [] }));
   const dr: Drink[] = (drinks as any[]).map(r => ({ id: r.id, name: r.name, p: +r.protein, c: +r.carbs, f: +r.fibre, kid: r.kid_ok, gap: r.gap, ing: r.ingredients || [], enabled: r.enabled, photo: r.photo_url ?? stP[r.starter_id], regions: r.regions || [] }));
@@ -82,7 +86,7 @@ export async function loadFamily(fid: string): Promise<FamilyRaw> {
   const lib = { dishes: dishMap, fruits: fr, drinks: dr };
   const flags: Record<string, any> = {}; for (const f of flagRows as any[]) if (f.scope === 'platform' && !(f.key in flags)) flags[f.key] = f.value; for (const f of flagRows as any[]) if (f.scope === 'family' && f.family_id === fid) flags[f.key] = f.value;
   const dinerRows = diners as DinerRow[];
-  return { settingsRow, diners: dinerRows, lib, off: offIds, mine: mineIds, stateOff: [...off] as string[], dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
+  return { settingsRow, diners: dinerRows, lib, prices, paid: (fp.data || []) as any[], off: offIds, mine: mineIds, stateOff: [...off] as string[], dishRows, fruitRows: fr, drinkRows: dr, weeks: Object.fromEntries((weeks as WeekRow[]).map(w => [w.week_start, w])), flags,
     pantry: (pantry as any[]).map(r => ({ ...r, qty: +r.qty, low_at: +r.low_at })), favs: favs as any[], skips: skips as SkipRow[], cooked: (cooked as any[]).map(r => r.day), superAdmin: sa.data === true };
 }
 
@@ -94,7 +98,7 @@ export function useFamily(fid: string | null) {
     if (!fid) return;
     const ch = supabase.channel('fam:' + fid);
     const inv = () => qc.invalidateQueries({ queryKey: ['family', fid] });
-    for (const t of ['family_settings', 'diners', 'dishes', 'dish_state', 'fruits', 'drinks', 'weeks', 'families', 'memberships', 'pantry_items', 'favourites', 'skips', 'cooked_days'])
+    for (const t of ['family_settings', 'diners', 'dishes', 'dish_state', 'fruits', 'drinks', 'weeks', 'families', 'memberships', 'pantry_items', 'favourites', 'skips', 'cooked_days', 'family_prices'])
       ch.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: `family_id=eq.${fid}` }, inv);
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'week_ticks', filter: `family_id=eq.${fid}` }, (p: any) => {
       const r = p.new?.week_start ? p.new : p.old; if (r?.week_start) qc.invalidateQueries({ queryKey: ['ticks', fid, r.week_start] });
@@ -138,7 +142,8 @@ export function weekSkips(fd: FamilyData, ws: string): Skips {
 }
 export const myDiner = (fd: FamilyData, uid: string) => fd.diners.find(d => d.user_id === uid) || null;
 export function planInput(fd: FamilyData, ws: string): PlanInput {
-  return { lib: fd.lib, settings: fd.settings, weekStart: ws, favs: favCounts(fd), history: Object.values(fd.weeks).filter(w => w.status === 'saved').map(w => ({ weekStart: w.week_start, plan: w.plan })) };
+  const budget = +fd.settingsRow?.budget_week || 0;
+  return { lib: fd.lib, settings: fd.settings, weekStart: ws, favs: favCounts(fd), prices: fd.prices || {}, budget: budget > 0 ? budget : undefined, history: Object.values(fd.weeks).filter(w => w.status === 'saved').map(w => ({ weekStart: w.week_start, plan: w.plan })) };
 }
 /** The stored week, or a deterministic draft generated on the device. */
 export function useWeek(fd: FamilyData | undefined, ws: string) {

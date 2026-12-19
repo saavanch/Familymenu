@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
+import { addDays, dayNum, flags, generate, lunchProt, parseYmd, planningWeek, riceDay, summary, swapSlot, suggestFixes, applyPick, totals, weekCost, hasTag, cantEat, dishLevel, DIET_NAME, type Day, type Slot, type Alt } from '@family-menu/planner';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
-import { ConflictError, planInput, useWeek, writeWeek } from '../lib/data';
+import { ConflictError, planInput, useWeek, weekSkips, writeWeek } from '../lib/data';
+import { rupees } from '../lib/extras';
 import { Art, Icon, col, useSheet, useToast } from '../lib/ui';
 import { RecipeSheet, typeOf, nameOf } from './Library';
 import { CookedButton, EatingChip, SkipSheet } from './People';
@@ -47,6 +48,7 @@ export function WeekView() {
       <div className="acts">{saved ? (admin && <button className="btn" onClick={() => save({ status: 'draft' })}><Icon n="undo" />Edit again</button>) : <>
         <button className="btn" onClick={regen}><Icon n="refresh" />Suggest again</button>
         {admin && <button className="btn p" onClick={() => save({ status: 'saved' }, 'Week saved. It now counts for rotation.')}><Icon n="check" />Save week</button>}</>}</div></div>
+    <WeekBudget plan={w.plan} />
     <div className="glance">{gl.map(([n, of, l], i) => <div key={l} className={'gl' + (of != null && n !== of ? ' warn' : '')} style={{ ['--i' as any]: i }}><b>{n}</b><span>{l}</span></div>)}</div>
     <div className="days" key={anim}>
       <div className="sunday day" style={{ ['--i' as any]: 0 }}><div><h3>Prep Sunday, {fmt(addDays(ws, -1), { day: 'numeric', month: 'short' })}</h3><p style={{ marginTop: 8 }}>The day before this week starts: soak, grind, marinate and chop for the six days below.</p></div>
@@ -123,4 +125,15 @@ function Fixes({ d, plan, locks, saved, fl, onPick, show, setShow }: { d: number
     <div className="fixacts"><button className="btn" onClick={cancel}>Cancel</button>
       <button className="btn p" disabled={saved} onClick={finish}><Icon n="check" />{picks.length ? `Done, swap ${picks.length}` : 'Done'}</button></div>
   </div>;
+}
+
+/** What this week's food costs (before what's already in the pantry), against the family's weekly budget. */
+function WeekBudget({ plan }: { plan: Day[] }) {
+  const { fd, ws, admin, go } = useApp(); const budget = +fd.settingsRow?.budget_week || 0;
+  const c = useMemo(() => weekCost(plan, fd.lib, fd.settings, fd.prices || {}, weekSkips(fd, ws)), [plan, fd, ws]);
+  if (!c.cost) return null; const pct = budget ? Math.min(100, c.cost / budget * 100) : 0; const over = budget > 0 && c.cost > budget;
+  return <div className={'budget' + (over ? ' over' : '')}><div className="bt"><span><Icon n="cart" />This week's food ≈ <b>{rupees(c.cost)}</b>{c.known < .85 && <small> (some prices missing)</small>}</span>
+      {budget ? <span>{over ? <b>{rupees(c.cost - budget)} over</b> : <>{rupees(budget - c.cost)} left</>} of {rupees(budget)}</span> : admin && <button className="lnk" onClick={() => go('settings')}>Set a weekly budget</button>}</div>
+    {budget > 0 && <div className="progress"><i style={{ width: pct + '%' }} /></div>}
+    {over && <p className="note">Tap Suggest again for a cheaper menu, or swap a few dear dishes. Prices come from your bills and typical local prices.</p>}</div>;
 }

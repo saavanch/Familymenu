@@ -33,14 +33,15 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
   const toast = useToast(); const [step, setStep] = useState(0); const [busy, setBusy] = useState(false); const [lib, setLib] = useState<LibDish[]>([]);
   const [name, setName] = useState(initialName || '');
   const [people, setPeople] = useState<Person[]>([{ label: 'Me', age: 35, w: 1, diet: 'nonveg' }]);
+  const [budget, setBudget] = useState('');
   const [p, setP] = useState<Profile>({ state: '', states: [], place: '', cook: '0', diet: 'nonveg', meats: ['chicken', 'fish', 'mutton'], noOnionGarlic: false, cuisines: [], familyFavs: [], cookUsual: [], cookLikes: [], cookAvoid: [] });
   const set = (patch: Partial<Profile>) => setP(o => ({ ...o, ...patch }));
 
   useEffect(() => { supabase.from('dishes').select('id,name,type,cuisine,region,tags,photo_url,ingredients').eq('scope', 'global').then(({ data }) =>
     setLib(((data || []) as any[]).map(d => ({ id: d.id, name: d.name, type: d.type, cuisine: d.cuisine, region: d.region, tags: d.tags || [], photo: d.photo_url, ing: d.ingredients || [] })))) }, []);
   // an existing family: start from what is already saved
-  useEffect(() => { if (!fid) return; Promise.all([supabase.from('family_settings').select('profile').eq('family_id', fid).single(), supabase.from('diners').select('label,age,portion_weight,diet').eq('family_id', fid).order('sort')])
-    .then(([s, d]) => { if (s.data?.profile?.diet) setP(o => { const n = { ...o, ...s.data!.profile }; if (!n.states?.length && n.state) n.states = [n.state]; return n }); if (d.data?.length) setPeople(d.data.map((x: any) => ({ label: x.label, age: x.age, w: +x.portion_weight, diet: x.diet || s.data?.profile?.diet || 'nonveg' }))) }) }, [fid]);
+  useEffect(() => { if (!fid) return; Promise.all([supabase.from('family_settings').select('profile,budget_week').eq('family_id', fid).single(), supabase.from('diners').select('label,age,portion_weight,diet').eq('family_id', fid).order('sort')])
+    .then(([s, d]) => { if ((s.data as any)?.budget_week) setBudget(String((s.data as any).budget_week)); if (s.data?.profile?.diet) setP(o => { const n = { ...o, ...s.data!.profile }; if (!n.states?.length && n.state) n.states = [n.state]; return n }); if (d.data?.length) setPeople(d.data.map((x: any) => ({ label: x.label, age: x.age, w: +x.portion_weight, diet: x.diet || s.data?.profile?.diet || 'nonveg' }))) }) }, [fid]);
 
   const allCuisines = useMemo(() => [...new Set(lib.map(d => d.cuisine).filter(Boolean))].sort(), [lib]);
   const dietOk = (d: LibDish) => { const t = d.name + ' ' + d.ing.map(i => i.n).join(' ');
@@ -63,7 +64,7 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
         const { error } = old?.[i] ? await supabase.from('diners').update(row).eq('id', old[i].id) : await supabase.from('diners').insert({ ...row, family_id: id }); if (error) throw error }
       for (const o of (old || []).slice(people.length)) await supabase.from('diners').delete().eq('id', o.id);
       const diet = loosest(people); const anchors = diet === 'veg' || diet === 'vegan' ? { chicken: [], paneer: [1, 3], sprouts: [1, 3, 4] } : diet === 'egg' || !p.meats.includes('chicken') ? { chicken: [], paneer: [1, 3], sprouts: [1, 3, 4] } : undefined;
-      const { error: se } = await supabase.from('family_settings').update({ profile: { ...p, diet, cook: people[+p.cook]?.label ?? p.cook }, onboarded: true, curated: false, ...(anchors ? { anchors } : {}) }).eq('family_id', id!);
+      const { error: se } = await supabase.from('family_settings').update({ profile: { ...p, diet, cook: people[+p.cook]?.label ?? p.cook }, budget_week: +budget > 0 ? +budget : null, onboarded: true, curated: false, ...(anchors ? { anchors } : {}) }).eq('family_id', id!);
       if (se) throw se;
       await supabase.rpc('discard_drafts', { p_family: id });
       try { await callFn('taste', { family_id: id }) } catch { toast('Saved. Taste ranking will finish later.') }
@@ -101,7 +102,10 @@ export function Setup({ fid, initialName, onDone, onCancel }: { fid?: string; in
         <ul className="summary"><li><b>{name}</b> · from {p.place ? p.place + ', ' : ''}{p.states.join(' + ')}</li><li>{people.length} {people.length === 1 ? 'person' : 'people'}: {people.map(x => `${x.label} (${x.age})`).join(', ')}</li>
           <li>{DIETS.map(([k, l]) => { const who = people.filter(x => x.diet === k).map(x => x.label); return who.length ? `${l}: ${who.join(', ')}` : '' }).filter(Boolean).join(' · ')}{people.some(x => x.diet === 'nonveg') ? ' (' + p.meats.join(', ') + ')' : ''}{p.noOnionGarlic ? ' · no onion or garlic' : ''}</li>
           <li>Cuisines: {p.cuisines.join(', ')}</li><li>{p.familyFavs.length} family favourites · cook: {p.cookUsual.length} usual, {p.cookLikes.length} enjoys, {p.cookAvoid.length} would rather not</li></ul>
-        <p className="note">Any admin can change this later in Settings → Family taste.</p></>}
+        <div className="f budgetf"><label htmlFor="bud" className="lb">Weekly food budget (optional)</label>
+          <div className="custom-row"><span className="rs">₹</span><label className="pq"><input id="bud" type="number" min="0" step="100" inputMode="numeric" placeholder="e.g. 3000" value={budget} onChange={e => setBudget(e.target.value)} /></label></div>
+          <p className="note">If you set one, menus are planned to stay within it, using typical local prices until you scan your own bills. Leave it empty for no limit.</p></div>
+        <p className="note">Any admin can change all of this later in Settings.</p></>}
     </div>
     <div className="su-nav">{step > 0 ? <button className="btn g" onClick={() => setStep(s => s - 1)}><Icon n="left" />Back</button> : onCancel && <button className="btn g" onClick={onCancel}>Cancel</button>}
       {step < STEPS.length - 1 ? <button className="btn p" disabled={!valid} onClick={next}>Next<Icon n="right" /></button>

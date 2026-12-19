@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { planningWeek } from '@family-menu/planner';
 import { supabase } from './lib/supabase';
+import { NotesBell, NotePopups } from './lib/extras';
 import { seedMine, useFamily, useSyncState, type FamilyData, type Membership } from './lib/data';
 import { supabase as sb } from './lib/supabase';
 import { Icon, Ready, SheetProvider, useToast } from './lib/ui';
@@ -72,20 +73,22 @@ function FamilyShell({ session, m, memberships, switchFamily }: { session: Sessi
   const admin = m.role === 'admin' && !preview; const showSetup = (admin && !!fq.data && !fq.data.settingsRow?.onboarded) || view === 'setup'; const primary = m.families.primary_admin_id === session.user.id;
   const ctx = useMemo(() => fq.data ? { session, uid: session.user.id, fid: m.family_id, family: m.families, role: m.role, admin, primary, fd: fq.data, ws, setWs, go, memberships, switchFamily, preview, setPreview } : null,
     [fq.data, ws, admin, preview, memberships]);
-  return <>
+  return <AppCtx.Provider value={ctx as Ctx}><SheetProvider>
     <header className="top"><div>
       <div className="brand"><span className="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 11h16a8 8 0 0 1-16 0z" /><path d="M8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5" /></svg></span>
         {memberships.length > 1 ? <select className="famsw" aria-label="Active family" value={m.family_id} onChange={e => switchFamily(e.target.value)}>{memberships.map(x => <option key={x.family_id} value={x.family_id}>{x.families.name}</option>)}</select> : <span>{m.families.name}</span>}</div>
       <span className={'pill' + (sync === 'Offline' ? ' off' : sync === 'Saving' ? ' saving' : '')}><i /><span>{sync}</span></span>
+      {ctx && !showSetup && <NotesBell fid={m.family_id} uid={session.user.id} go={go} />}
       <ProfileMenu name={session.user.user_metadata?.full_name || session.user.email || ''} email={session.user.email || ''} role={preview ? 'Previewing as User' : admin ? (primary ? 'Primary admin' : 'Admin') : 'User'} superAdmin={!!fq.data?.superAdmin} current={view} go={go} />
     </div></header>
     <main>{!ctx ? (fq.error ? <><Ready /><p className="note">Could not load your family. {String((fq.error as any).message || '')}</p></> : null) :
       showSetup ? <Setup fid={m.family_id} initialName={m.families.name} onDone={() => { qc2.invalidateQueries({ queryKey: ['family', m.family_id] }); go('week') }} onCancel={fq.data?.settingsRow?.onboarded ? () => go('settings') : undefined} /> :
-      <AppCtx.Provider value={ctx as Ctx}><SheetProvider><Ready /><div className="view enter" key={view}>
+      <><Ready /><div className="view enter" key={view}>
         {view === 'week' ? <WeekView /> : view === 'shop' ? <ShopView /> : view === 'pantry' ? <PantryView /> : view === 'prep' ? <PrepView /> : view === 'library' ? <LibraryView /> : view === 'admin' ? <AdminView /> : <SettingsView />}
-      </div></SheetProvider></AppCtx.Provider>}</main>
+      </div></>}</main>
+    {ctx && <NotePopups go={go} />}
     {!showSetup && <nav className="tabs" aria-label="Sections">{TABS.map(([k, l, i]) => <button key={k} onClick={() => go(k)} aria-current={view === k ? 'page' : undefined}><Icon n={i} /><span>{l}</span></button>)}</nav>}
-  </>;
+  </SheetProvider></AppCtx.Provider>;
 }
 
 function ProfileMenu({ name, email, role, superAdmin, current, go }: { name: string; email: string; role: string; superAdmin: boolean; current: View; go: (v: View) => void }) {

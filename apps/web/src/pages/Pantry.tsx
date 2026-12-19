@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CATEGORIES, category, pieceG, qty } from '@family-menu/planner';
+import { CATEGORIES, category, ingredientHealth, pieceG, productHealth, qty, shopping } from '@family-menu/planner';
+import { HealthMeter, notify } from '../lib/extras';
+import { BillScanSheet } from './BillScan';
+import { useWeek, weekSkips } from '../lib/data';
 import { ingPic } from '../lib/pic';
 import { useApp } from '../App';
 import { supabase } from '../lib/supabase';
@@ -50,7 +53,7 @@ export function UnitSwitch({ name, unit, onPick }: { name: string; unit: string;
   if (!pieceG(name) || (unit !== 'g' && unit !== 'pc')) return <span>{unit === 'pc' ? 'pcs' : unit}</span>;
   return <span className="unit-sw" role="group" aria-label={'Unit for ' + name}>{(['pc', 'g'] as const).map(u => <button key={u} type="button" aria-pressed={unit === u} onClick={() => unit !== u && onPick(u)}>{u === 'pc' ? 'pcs' : 'g'}</button>)}</span>;
 }
-const packLabel = (q: number, u: string) => u === 'g' ? (q >= 1000 ? q / 1000 + ' kg' : q + ' g') : u === 'ml' ? (q >= 1000 ? q / 1000 + ' l' : q + ' ml') : u === 'pc' ? q + ' pcs' : Math.round(q * G_PER_TSP) + ' g';
+export const packLabel = (q: number, u: string) => u === 'g' ? (q >= 1000 ? q / 1000 + ' kg' : q + ' g') : u === 'ml' ? (q >= 1000 ? q / 1000 + ' l' : q + ' ml') : u === 'pc' ? q + ' pcs' : Math.round(q * G_PER_TSP) + ' g';
 
 /** Every ingredient name the library uses, for suggestions. */
 export function ingredientNames(fd: FamilyData) {
@@ -82,21 +85,33 @@ export async function takeStock(fid: string, uid: string, items: { n: string; u:
 }
 
 export function PantryView() {
-  const { fd, fid, uid } = useApp(); const toast = useToast(); const qc = useQueryClient(); const { open } = useSheet(); const [q, setQ] = useState('');
+  const { fd, fid, uid, ws } = useApp(); const toast = useToast(); const qc = useQueryClient(); const { open } = useSheet(); const [q, setQ] = useState(''); const w = useWeek(fd, ws);
   const list = fd.pantry.filter(p => !q.trim() || p.name.includes(q.trim().toLowerCase()));
-  const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(isLow);
+  // what this week's menu needs of each thing, to spot what is short
+  const need = useMemo(() => { const m: Record<string, { q: number; u: string }> = {}; if (!w) return m; for (const i of shopping(w.plan, fd.lib, fd.settings, weekSkips(fd, ws))) m[i.n.toLowerCase() + '|' + i.u] = { q: i.q, u: i.u }; return m }, [w, fd, ws]);
+  const shortBy = (p: PantryRow) => { const g = pieceG(p.name); let n = need[p.name + '|' + p.unit]?.q || 0;
+    if (!n && g && p.unit === 'pc' && need[p.name + '|g']) n = need[p.name + '|g'].q / g; if (!n && g && p.unit === 'g' && need[p.name + '|pc']) n = need[p.name + '|pc'].q * g;
+    return n > p.qty + 1e-6 ? n - p.qty : 0 };
+  const isLow = (p: PantryRow) => p.low_at > 0 && p.qty <= p.low_at; const low = fd.pantry.filter(p => isLow(p) && !shortBy(p)); const short = fd.pantry.filter(p => shortBy(p) > 0);
+  useEffect(() => { if (!short.length) return; const names = short.map(p => p.name).sort();
+    notify(fid, { kind: 'short', title: names.length === 1 ? `${cap(names[0])} is short for this week` : `${names.length} pantry items are short for this week`, body: `You have less ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''} than this week's menu needs. The rest is already on your shopping list.`, link: 'shop', dedupe: `short-${ws}-${names.join(',').slice(0, 80)}` }).catch(() => { }) }, [short.map(p => p.name).join(), ws]);
+  async function toList(p: PantryRow) { const u = p.unit; const { error } = await supabase.from('shop_extra').insert({ family_id: fid, week_start: ws, name: p.name, qty: packSize(p.name, u as any), unit: u });
+    if (error) return toast('Could not add: ' + error.message); qc.invalidateQueries({ queryKey: ['shop_extra', fid, ws] }); toast(`${cap(p.name)} added to the shopping list (${packLabel(packSize(p.name, u as any), u as any)})`) }
   const show = (p: PantryRow) => qty(p.qty, p.unit);
   const addSheet = (el: Element) => open(<AddItemsSheet title="Add to the pantry" intro="Search for what you have at home and tap Add. Add as many as you like."
     already={n => fd.pantry.some(p => p.name === n)} onAdd={async (n, u, qn) => { try { await addStock(fid, uid, fd, [{ n, u, q: qn }]); await refresh(qc, fid); toast(`${cap(n)} added (${packLabel(qn, u)})`) } catch (e) { toast('Could not add: ' + (e as Error).message); throw e } }} />, el);
   return <>
     <div className="ph"><div><h1>Pantry</h1><p>What you have at home. When you mark a day as cooked, its ingredients come out of here, and the shopping list only asks for what's missing.</p></div>
-      <div className="acts"><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div></div>
-    {!!low.length && <div className="banner"><Icon n="bell" /><span><b>Running low:</b> {low.map(p => p.name).join(', ')}</span></div>}
+      <div className="acts"><button className="btn" onClick={e => open(<BillScanSheet />, e.currentTarget)}><Icon n="camera" />Scan a bill</button><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div></div>
+    {(!!short.length || !!low.length) && <section className="needmore" aria-label="Needs more"><h2><Icon n="bell" />Needs more</h2>
+      {short.map(p => <div key={p.id} className="nm-row"><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>You have {qty(p.qty, p.unit)}. This week's menu needs {qty(p.qty + shortBy(p), p.unit)}.</span></div><span className="tag ok"><Icon n="check" />{qty(shortBy(p), p.unit)} more is on your list</span></div>)}
+      {low.map(p => <div key={p.id} className="nm-row"><Art svg={ingPic(p.name, fd)} /><div><b>{cap(p.name)}</b><span>Running low: {qty(p.qty, p.unit)} left (you asked to be reminded at {qty(p.low_at, p.unit)}).</span></div><button className="btn p sm" onClick={() => toList(p)}><Icon n="cart" />Add to shopping list</button></div>)}
+    </section>}
     {fd.pantry.length > 8 && <label className="search" style={{ marginBottom: 14 }}><Icon n="search" /><input type="search" placeholder="Find something in your pantry" value={q} onChange={e => setQ(e.target.value)} /></label>}
     <div className="cols">{CATEGORIES.map(([k, l], gi) => { const g = list.filter(p => category(p.name) === k).sort((a, b) => a.name.localeCompare(b.name)); if (!g.length) return null;
       return <section key={k} className="grp plist" style={{ ['--i' as any]: gi }}><h2><span className="dot" />{l}<span className="n">{g.length}</span></h2>
         {g.map(p => <button key={p.id} className={'row prow2' + (isLow(p) ? ' low' : '')} onClick={e => open(<PantryItemSheet p={p} />, e.currentTarget)} aria-label={`${cap(p.name)}, ${show(p)}${isLow(p) ? ', running low' : ''}. Open to change`}>
-          <Art svg={ingPic(p.name, fd)} /><span className="nm">{cap(p.name)}{isLow(p) && <small className="lowtag"><Icon n="bell" />Running low</small>}</span><span className="q">{show(p)}</span><Icon n="right" /></button>)}</section> })}
+          <Art svg={ingPic(p.name, fd)} /><span className="nm">{cap(p.name)}{shortBy(p) > 0 ? <small className="lowtag"><Icon n="bell" />Short for this week</small> : isLow(p) && <small className="lowtag"><Icon n="bell" />Running low</small>}<HealthMeter h={ingredientHealth(p.name)} size="sm" /></span><span className="q">{show(p)}</span><Icon n="right" /></button>)}</section> })}
       {!fd.pantry.length && <div className="empty"><p>Your pantry is empty.</p><p>Add what you have at home, or swipe items right on the shopping list after you shop.</p><button className="btn p" onClick={e => addSheet(e.currentTarget)}><Icon n="plus" />Add items</button></div>}</div>
   </>;
 }
@@ -139,6 +154,12 @@ export function AddItemsSheet({ title, intro, onAdd, already }: { title: string;
   const t = q.trim().toLowerCase();
   const shown = list.filter(x => (!t || x.n.includes(t)) && (cat === 'all' || category(x.n) === cat)).slice(0, t ? 40 : 30);
   const exact = list.some(x => x.n === t);
+  // brands and packs from the shared product library
+  const [prods, setProds] = useState<Product[]>([]);
+  useEffect(() => { if (t.length < 2) { setProds([]); return } const h = setTimeout(async () => { const like = `%${t.replace(/[%_,()]/g, ' ')}%`;
+    const { data } = await supabase.from('products').select('id,name,brand,ingredient,pack_qty,pack_unit,image_url,image_credit,nutriscore,nova,health,health_notes,status').or(`name.ilike.${like},brand.ilike.${like},ingredient.ilike.${like}`).limit(12);
+    setProds((data || []) as Product[]) }, 250); return () => clearTimeout(h) }, [t]);
+  const addProduct = (p: Product) => add(p.ingredient || p.name.toLowerCase(), (p.pack_unit || 'g') as PantryRow['unit'], p.pack_qty || packSize(p.ingredient || p.name, (p.pack_unit || 'g') as any));
   const add = async (n: string, u: PantryRow['unit'], qn: number) => { setBusy(n); try { await onAdd(n, u, qn); setAdded(a => [n, ...a]) } finally { setBusy('') } };
   return <div className="addsheet"><div className="sh-top plain"><CloseBtn /><h2>{title}</h2></div>
     <div className="in"><p className="note">{intro}</p>
@@ -146,12 +167,29 @@ export function AddItemsSheet({ title, intro, onAdd, already }: { title: string;
       {t && !exact && <div className="custom-add"><p><b>Add “{q.trim()}”</b> (not in your recipes yet)</p>
         <div className="custom-row"><label className="pq"><input type="number" min="0" step="any" inputMode="decimal" placeholder="Amount" value={custom.qty} onChange={e => setCustom({ ...custom, qty: e.target.value })} aria-label="Amount" /></label>
           <select value={custom.unit} onChange={e => setCustom({ ...custom, unit: e.target.value as PantryRow['unit'] })} aria-label="Unit">{UNITS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          <button className="btn p" disabled={!!busy || !(+custom.qty > 0)} onClick={() => add(t, custom.unit, +custom.qty).then(() => { setQ(''); setCustom({ qty: '', unit: custom.unit }) })}><Icon n="plus" />Add</button></div></div>}
+          <button className="btn p" disabled={!!busy || !(+custom.qty > 0)} onClick={() => add(t, custom.unit, +custom.qty).then(() => { libraryAdd(q.trim(), custom.unit); setQ(''); setCustom({ qty: '', unit: custom.unit }) })}><Icon n="plus" />Add</button></div>
+        <p className="note">It also goes into the shared product library. We'll look up its photo and health details online and let you know in Notifications.</p></div>}
+      {!!prods.length && <><h3 className="addh">Brands and packs</h3><ul className="addlist">{prods.map(p => { const h = p.health != null ? { ...productHealth(p.nutriscore, p.nova, p.ingredient || p.name), score: p.health } : productHealth(p.nutriscore, p.nova, p.ingredient || p.name);
+        return <li key={p.id}><ProductPic p={p} /><span className="nm">{p.brand ? <b className="brand">{p.brand}</b> : null}{p.name}<small>{p.pack_qty ? packLabel(p.pack_qty, (p.pack_unit || 'g') as any) : ''}{p.status === 'enriching' ? ' · Getting details…' : ''}</small>{p.status !== 'enriching' && <HealthMeter h={h} size="sm" />}</span>
+          <button className="btn p" disabled={busy === (p.ingredient || p.name.toLowerCase())} onClick={() => addProduct(p)} aria-label={'Add ' + [p.brand, p.name].filter(Boolean).join(' ')}><Icon n="plus" />Add</button></li> })}</ul>
+        {prods.some(p => p.image_credit) && <p className="credit">Product photos: Open Food Facts contributors, CC BY-SA</p>}<h3 className="addh">Ingredients</h3></>}
       {!t && <div className="filters" role="group" aria-label="Show only">{[['all', 'All'], ...CATEGORIES].map(([k, l]) => <button key={k} aria-pressed={cat === k} onClick={() => setCat(k)}>{l}</button>)}</div>}
       <ul className="addlist">{shown.map(x => { const def = packSize(x.n, x.u); const has = already(x.n) || added.includes(x.n);
-        return <li key={x.n + x.u}><Art svg={ingPic(x.n, fd)} /><span className="nm">{cap(x.n)}<small>{has ? 'Added' : 'Usual amount: ' + packLabel(def, x.u)}</small></span>
+        return <li key={x.n + x.u}><Art svg={ingPic(x.n, fd)} /><span className="nm">{cap(x.n)}<small>{has ? 'Added' : 'Usual amount: ' + packLabel(def, x.u)}</small><HealthMeter h={ingredientHealth(x.n)} size="sm" /></span>
           <button className={'btn ' + (has ? 'g' : 'p')} disabled={busy === x.n} onClick={() => add(x.n, x.u, def)} aria-label={'Add ' + x.n}><Icon n={has ? 'check' : 'plus'} />{has ? 'Add more' : 'Add'}</button></li> })}</ul>
       {!shown.length && !t && <p className="note">No ingredients here yet.</p>}
       <p className="note">You can change any amount afterwards by tapping the item in the list.</p>
     </div></div>;
+}
+
+export interface Product { id: string; name: string; brand: string | null; ingredient: string | null; pack_qty: number | null; pack_unit: string | null; image_url: string | null; image_credit: string | null; nutriscore: string | null; nova: number | null; health: number | null; health_notes: string[]; status: string }
+/** A product's photo on a soft white tile (falls back to the drawn ingredient picture while details are fetched). */
+export function ProductPic({ p, big }: { p: Pick<Product, 'image_url' | 'name' | 'ingredient'>; big?: boolean }) {
+  const { fd } = useApp(); const [bad, setBad] = useState(false);
+  return <span className={'ppic' + (big ? ' big' : '')}>{p.image_url && !bad ? <img src={p.image_url} alt="" loading="lazy" onError={() => setBad(true)} /> : <Art svg={ingPic(p.ingredient || p.name, fd)} />}</span>;
+}
+/** Adds something new to the shared product library; its details are filled in the background. */
+export async function libraryAdd(name: string, unit: string, brand: string | null = null) {
+  const { data: u } = await supabase.auth.getUser(); if (!u?.user) return;
+  await supabase.from('products').insert({ name: name.slice(0, 120), brand, ingredient: name.toLowerCase().slice(0, 60), pack_unit: ['g', 'ml', 'pc'].includes(unit) ? unit : 'g', status: 'enriching', source: 'user', created_by: u.user.id });
 }

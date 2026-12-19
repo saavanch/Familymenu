@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit, suggestFixes, applyPick } from '../src';
+import { generate, swapSlot, totals, flags, shopping, prep, qty, DEFAULT_SETTINGS, addDays, planningWeek, hasTag, dayNeeds, applyPantry, skipWeights, type Library, type Plan, type PlanInput, dishLevel, mainShare, pieceG, inUnit, suggestFixes, applyPick, dishCost, weekCost, dishHealth, ingredientHealth, productHealth, type Prices } from '../src';
 import starter from '../../catalogue/src/starter.json';
 
 const lib: Library = { dishes: Object.fromEntries((starter as any).dishes.map((d: any) => [d.id, d])), fruits: (starter as any).fruits, drinks: (starter as any).drinks, enabled: () => true };
@@ -94,4 +94,19 @@ describe('one-tap fixes', () => {
 describe('shopping merges units', () => {
   it('no ingredient appears twice in grams and pieces when it can be converted', () => { for (const r of SEEDS.slice(0, 10)) { const items = shopping(generate(input(), r), lib, S); const names = items.filter(i => pieceG(i.n)).map(i => i.n.toLowerCase());
     expect(new Set(names).size).toBe(names.length) } });
+});
+
+describe('cost and budget', () => {
+  // a rough price for everything: meat dear, grains cheap
+  const prices: Prices = {}; for (const d of Object.values(lib.dishes)) for (const i of d.ing) { const n = i.n.toLowerCase(); if (prices[n]) continue;
+    const per = /chicken|mutton|fish|prawn/.test(n) ? .3 : /paneer|ghee|cashew|almond/.test(n) ? .5 : .08; prices[n] = { u: i.u === 'pc' ? 'pc' : i.u === 'ml' ? 'ml' : 'g', per: i.u === 'pc' ? 6 : per } }
+  it('prices dishes and weeks', () => { const d = Object.values(lib.dishes).find(x => x.ing.length > 3)!; const c = dishCost(d, lib, prices); expect(c.cost).toBeGreaterThan(0); expect(c.known).toBe(1);
+    const P = generate(input(), 1); expect(weekCost(P, lib, S, prices).cost).toBeGreaterThan(0) });
+  it('a tight budget makes the week cheaper', () => { let cheaper = 0; for (const r of SEEDS.slice(0, 8)) { const free = weekCost(generate(input(), r), lib, S, prices).cost;
+      const tight = weekCost(generate({ ...input(), prices, budget: free * .7 }, r), lib, S, prices).cost; if (tight < free) cheaper++; }
+    expect(cheaper).toBeGreaterThanOrEqual(6) });
+});
+describe('health', () => {
+  it('scores within 0-100 with a level and reasons', () => { for (const d of Object.values(lib.dishes)) { const h = dishHealth(d, lib); expect(h.score).toBeGreaterThanOrEqual(0); expect(h.score).toBeLessThanOrEqual(100); expect(h.level).toBeGreaterThanOrEqual(1) } });
+  it('greens beat sugar, Nutri-Score A beats E', () => { expect(ingredientHealth('spinach').score).toBeGreaterThan(ingredientHealth('sugar').score); expect(productHealth('a', 1).score).toBeGreaterThan(productHealth('e', 4).score) });
 });

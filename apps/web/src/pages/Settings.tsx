@@ -32,6 +32,7 @@ export function SettingsView() {
         <div className="seg big" role="group" aria-label="Text size">{TEXT_SIZES.map(([k, l]) => <button key={k} aria-pressed={size === k} onClick={() => setSize(k)} style={{ fontSize: k === 'xl' ? 18 : k === 'large' ? 16 : 14 }}>{l}</button>)}</div>
         <p style={{ margin: '6px 0 0' }}>Style</p>
         <div className="style-pick" role="group" aria-label="Style">{[['clean', 'Clean', 'Simple type, quiet cards'], ['tactile', 'Tactile', 'Rounded type, ribbons and doodles'], ['feast', 'Feast', 'Bold orange, like a food app'], ['thali', 'Thali', 'Warm brass and banana-leaf tones']].map(([k, l, d]) => <button key={k} className={'sp sp-' + k} aria-pressed={style === k} onClick={() => setStyle(k)}><b>{l}</b><small>{d}</small></button>)}</div></section>
+      {admin && <BudgetCard />}
       {admin && <section className="card"><h2>Family taste</h2>{fd.settingsRow?.taste?.summary ? <p>{fd.settingsRow.taste.summary}</p> : <p>Where you're from, food rules, cuisines, favourites and what the cook likes. Menus, swaps and the recipe list follow it.</p>}
         <div><button className="btn" onClick={() => app.go('setup' as any)}><Icon n="edit" />Change family taste</button></div></section>}
       <WhoAmI />
@@ -129,4 +130,15 @@ function Data() {
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>{admin && <button className="btn g" style={{ color: 'var(--bad)' }} disabled={busy} onClick={delFamily}><Icon n="trash" />Delete this family</button>}
       <button className="btn g" style={{ color: 'var(--bad)' }} onClick={delMe}><Icon n="trash" />Delete my account</button></div>
   </section>;
+}
+
+/** Weekly food budget: menus are planned to stay within it. */
+function BudgetCard() {
+  const { fd, fid } = useApp(); const qc = useQueryClient(); const toast = useToast(); const [v, setV] = useState(fd.settingsRow?.budget_week ? String(fd.settingsRow.budget_week) : '');
+  async function save(e: React.FormEvent) { e.preventDefault(); const n = +v; const { error } = await supabase.from('family_settings').update({ budget_week: n > 0 ? n : null }).eq('family_id', fid);
+    if (error) return toast('Could not save: ' + error.message); await supabase.rpc('discard_drafts', { p_family: fid }); qc.invalidateQueries({ queryKey: ['family', fid] }); toast(n > 0 ? `Budget set to ₹${n.toLocaleString('en-IN')} a week. New menus will stay within it.` : 'Budget removed') }
+  return <section className="card"><h2>Weekly food budget</h2>
+    <p>Menus are planned to stay within this amount. Costs use what you paid on scanned bills, and typical local prices for everything else.</p>
+    <form onSubmit={save} className="custom-row"><span className="rs">₹</span><label className="pq"><input type="number" min="0" step="100" inputMode="numeric" placeholder="No limit" value={v} onChange={e => setV(e.target.value)} aria-label="Weekly food budget in rupees" /></label>
+      <button className="btn p">Save</button>{fd.settingsRow?.budget_week && <button type="button" className="lnk" onClick={() => setV('')}>No limit</button>}</form></section>;
 }

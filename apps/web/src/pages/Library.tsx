@@ -1,7 +1,8 @@
 import { createPortal } from 'react-dom';
+import { HEALTH_HELP, HealthMeter, rupees } from '../lib/extras';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { portions, childWeight, qty, type Dish, type Ingredient } from '@family-menu/planner';
+import { portions, childWeight, qty, dishCost, dishHealth, type Dish, type Ingredient } from '@family-menu/planner';
 import { dishArt, fruitArt, drinkArt, ingArt } from '@family-menu/art';
 import { dishPic, fruitPic, drinkPic } from '../lib/pic';
 import { useApp } from '../App';
@@ -41,7 +42,7 @@ export function LibraryView() {
       {cuisines.length > 1 && <div className="filters" role="group" aria-label="Filter by cuisine">{[...(ours.length ? ['ours'] : []), 'all', ...cuisines].map(k => <button key={k} onClick={() => setCui(k)} aria-pressed={cui === k}>{k === 'all' ? 'All cuisines' : k === 'ours' ? 'Our cuisines' : k}</button>)}</div>}
       <div className="grid lib-grid">{list.map((x, i) => <button key={x.id} className={'rc' + ((scope === 'all' ? !ruleOff(x.id) : on(x.id)) ? '' : ' off')} style={{ ...col(x.type), ['--i' as any]: Math.min(i, 16) }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={dishPic(x as any)} /><span className="ty">{TYPE[x.type]}{x.cuisine ? ' · ' + x.cuisine : ''}{label(x)}</span><h3>{x.name}</h3>
-        <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button>)}{!list.length && <div className="empty">{scope === 'mine' && !q && type === 'all' ? 'No recipes yet. Open All recipes and add the dishes you cook.' : 'No recipes match.'}</div>}</div></>
+        <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span><HealthMeter h={dishHealth(x, fd.lib)} size="sm" /></button>)}{!list.length && <div className="empty">{scope === 'mine' && !q && type === 'all' ? 'No recipes yet. Open All recipes and add the dishes you cook.' : 'No recipes match.'}</div>}</div></>
       : <div className="grid lib-grid">{[...(tab === 'fruits' ? fd.lib.fruits : fd.lib.drinks)].filter((x: any) => scope === 'all' || on(x.id)).sort((a: any, b: any) => prodRank(b) - prodRank(a) || a.name.localeCompare(b.name)).map((x: any, i) => { const t = tab === 'fruits' ? 'fr' : 'dr'; return <button key={x.id} className={'rc' + (on(x.id) ? '' : ' off')} style={{ ...col(t), ['--i' as any]: i }} onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>
         <Art svg={t === 'fr' ? fruitPic(x) : drinkPic(x)} /><span className="ty">{TYPE[t]}{local(x) ? ' · Local' : ''}{x.gap ? ' · fills ' + x.gap : ''}{!on(x.id) ? ' · Off' : t === 'dr' && !x.kid ? ' · Adults only' : ''}</span><h3>{x.name}</h3>
         <span className="mac"><span><b>{x.p}</b> g protein</span><span><b>{x.f}</b> g fibre</span></span></button> })}</div>}
@@ -57,9 +58,12 @@ function Ingredients({ ing, home }: { ing: Ingredient[]; home: number }) {
 }
 /** Time, serving note and a video search for the dish. */
 function Facts({ x }: { x: Dish }) {
+  const { fd } = useApp(); const c = dishCost(x, fd.lib, fd.prices || {}); const fam = c.cost * portions(fd.settings) * (['l', 'w', 'r', 'br', 'sd'].includes(x.type) ? 1 + fd.settings.dinnerShare : 1);
   const yt = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`${x.name} recipe ${x.region && x.region !== 'International' ? x.region : ''}`.trim());
   return <div className="facts">{x.timeMin ? <span><Icon n="clock" />{x.timeMin >= 60 ? `${Math.floor(x.timeMin / 60)} h ${x.timeMin % 60 ? (x.timeMin % 60) + ' min' : ''}` : x.timeMin + ' min'}</span> : null}
-    {x.region && <span><Icon n="pin" />{x.region}</span>}{x.serves && <span className="sv">{x.serves}</span>}
+    {x.region && <span><Icon n="pin" />{x.region}</span>}
+    {c.cost > 0 && c.known >= .5 && <span className="cost" title={c.known < .9 ? 'Some ingredients have no price yet' : 'From your bills and typical local prices'}>≈ {rupees(c.cost)} a portion · {rupees(fam)} for your family{c.known < .9 ? '*' : ''}</span>}
+    {x.serves && <span className="sv">{x.serves}</span>}
     <a className="btn sm yt" href={yt} target="_blank" rel="noopener noreferrer"><Icon n="play" />Watch on YouTube</a></div>;
 }
 /** How much you eat → what you get. Scales the per-portion figures by weight. */
@@ -103,7 +107,7 @@ export function RecipeSheet({ id }: { id: string }) {
   return <div style={col(x.type)}><div className="sh-top"><Art svg={dishPic(x as any, 'float hero', 'lg')} /><CloseBtn />{canEdit && <button className="sh-edit" onClick={() => open(<EditDish id={id} />)} aria-label={'Edit ' + x.name}><Icon n="edit" />{x.custom ? 'Edit' : 'Customise'}</button>}<span className="ty">{TYPE[x.type]}{goes ? ' · ' + goes : ''}{x.custom ? ' · family recipe' : ''}</span><h2>{x.name}</h2>
     <div className="tags">{x.cuisine && <span>{x.cuisine}</span>}{x.tags.filter(t => TAGN[t] && !(x.cuisine && TAGN[t] === x.cuisine)).map(t => <span key={t}>{TAGN[t]}</span>)}{mine && !on && <span>Doesn't fit your food rules</span>}{mine && <span>In My recipes</span>}{x.submission && x.submission !== 'none' && <span>{({ pending: 'Waiting for approval', approved: 'In the shared library', rejected: 'Not accepted' } as any)[x.submission]}</span>}</div></div>
     <div className="in">{x.chk && <div className="warnbox">Check ingredients: these quantities and figures are placeholders until your family edits this recipe.</div>}
-      <Facts x={x} /><Amount x={x} /><FavRow dishId={id} />
+      <Facts x={x} /><HealthBlock x={x} /><Amount x={x} /><FavRow dishId={id} />
       {x.parts?.length && x.parts.every(p => fd.lib.dishes[p]) ? <MealParts parts={x.parts} /> : <><Ingredients ing={x.ing} home={home} />
       {!!x.chut.length && <div className="sec"><h3>Served with</h3><div className="names">{x.chut.map(c => fd.lib.dishes[c] && <button key={c} className="dn sm" style={col('c')} onClick={e => open(<RecipeSheet id={c} />, e.currentTarget)}>{fd.lib.dishes[c].name}</button>)}</div></div>}
       <Method x={x} /></>}
@@ -221,4 +225,10 @@ function MealParts({ parts }: { parts: string[] }) {
       <Ingredients ing={x.ing} home={home} /><Method x={x} />
       <button className="btn" onClick={e => open(<RecipeSheet id={x.id} />, e.currentTarget)}>Open {x.name} as its own recipe<Icon n="right" /></button>
     </div></div>;
+}
+
+/** How healthy one portion is: the meter, up to three plain reasons, and what it is based on. */
+function HealthBlock({ x }: { x: Dish }) {
+  const { fd } = useApp(); const h = dishHealth(x, fd.lib);
+  return <div className="sec healthsec"><h3>How healthy</h3><HealthMeter h={h} size="lg" showNotes /><p className="note">{HEALTH_HELP}</p></div>;
 }

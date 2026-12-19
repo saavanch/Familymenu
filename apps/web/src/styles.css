@@ -604,3 +604,74 @@ button:active{transform:scale(.97)}
 .partbody>.btn{margin-top:10px}
 @media(min-width:720px){.fab{bottom:28px;right:28px}}
 body:has(.sheet.open) .fab{display:none}
+/* ---- health meter ---- */
+.hm{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hm-bar{display:inline-flex;gap:3px}.hm-bar i{width:14px;height:8px;border-radius:3px;background:var(--line)}
+.hm-sm .hm-bar i{width:9px;height:6px}.hm-lg .hm-bar i{width:26px;height:12px;border-radius:4px}
+.hm-bar i.on.l1{background:#c62828}.hm-bar i.on.l2{background:#ef6c00}.hm-bar i.on.l3{background:#f2b705}.hm-bar i.on.l4{background:#7cb342}.hm-bar i.on.l5{background:#2e7d32}
+.hm-lab{display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:14px}.hm-lab .i{width:15px;height:15px}.hm-lg .hm-lab{font-size:17px}
+.hm-notes{display:flex;flex-wrap:wrap;gap:6px;width:100%}.hm-notes em{font-style:normal;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--soft)}
+.rc .hm{margin-top:6px;justify-content:center;width:100%}
+.healthsec .note{margin-top:8px}
+.facts .cost{font-weight:700;color:var(--pri)}
+/* ---- notifications ---- */
+.bell{position:relative}.bell .badge{position:absolute;top:4px;right:4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#c62828;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;line-height:1}
+.notes .in{padding:6px 22px 18px}.notes .sh-top.plain{padding:22px 76px 8px 22px}
+.allow{background:var(--soft);border-radius:14px;padding:12px 14px;margin-bottom:12px}.allow p{margin:0 0 8px}
+.notelist{list-style:none;margin:0;padding:0}.notelist li{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line)}
+.notelist li:last-child{border-bottom:0}.notelist li>div{flex:1}.notelist p{margin:3px 0;font-size:15px}.notelist small{color:var(--mute)}
+.ndot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none;background:transparent}.notelist li.new .ndot{background:#c62828}.notelist li.new b{font-weight:800}
+.notepop{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:80;width:min(560px,calc(100% - 20px));display:flex;gap:12px;align-items:center;background:var(--card);color:var(--ink);border-radius:18px;padding:12px 12px 12px 16px;box-shadow:0 14px 40px rgb(0 0 0/.25);animation:popdown .35s cubic-bezier(.2,1.4,.4,1)}
+.notepop>.i{width:24px;height:24px;color:var(--pri);flex:none}.notepop>div{flex:1}.notepop p{margin:2px 0 0;font-size:14px;color:var(--mute)}
+@keyframes popdown{from{transform:translate(-50%,-120%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+/* ---- budget ---- */
+.budget{background:var(--card);border-radius:18px;padding:12px 16px;margin:4px 0 14px;box-shadow:var(--sh)}
+.budget .bt{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:15px;align-items:center}.budget .bt>span:first-child{display:inline-flex;align-items:center;gap:6px}.budget .i{width:18px;height:18px}
+.budget .progress{margin-top:8px}.budget.over .progress i{background:#c62828}.budget.over .bt b{color:#b3261e}
+.listcost{display:flex;align-items:center;gap:6px;font-size:15px;margin:6px 0 0}.listcost .i{width:18px;height:18px}
+.rs{font-size:22px;font-weight:800}.budgetf{margin-top:16px}
+/* ---- stores ---- */
+.stores{margin:14px 0 6px}.storegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.btn.store{justify-content:space-between;min-height:48px}
+/* ---- pantry: needs more ---- */
+.needmore{background:var(--card);border-radius:20px;padding:12px 16px;margin-bottom:16px;box-shadow:var(--sh);border:2px solid #f2b705}
+.needmore h2{display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:18px}.needmore h2 .i{width:20px;height:20px;color:#b26a00}
+.nm-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.nm-row>div{flex:1;min-width:180px;display:grid;gap:2px}.nm-row b{font-size:16px}.nm-row span{font-size:14px;color:var(--mute)}
+.tag.ok{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:#14532d;background:#d9f2e3;border-radius:99px;padding:6px 10px}.tag.ok .i{width:15px;height:15px}
+.prow2 .nm .hm{display:flex;margin-top:4px}
+/* ---- products ---- */
+.ppic{width:52px;height:52px;flex:none;border-radius:14px;background:#fff;box-shadow:0 2px 8px rgb(0 0 0/.08);display:grid;place-items:center;overflow:hidden}
+.ppic img{width:100%;height:100%;object-fit:contain;padding:4px;mix-blend-mode:multiply}.ppic.big{width:72px;height:72px}
+.addh{margin:14px 0 2px;font-size:15px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.addlist .brand,.billitems .brand{display:block;font-size:12px;font-weight:800;color:var(--pri);text-transform:uppercase;letter-spacing:.03em}
+.addlist .nm .hm{display:flex;margin-top:4px}
+.credit{font-size:12px;color:var(--mute);margin:6px 0 0}
+/* ---- bill scan ---- */
+.billscan .in{padding:8px 22px 20px}.billscan .sh-top.plain{padding:22px 76px 8px 22px}
+.pickbig{display:grid;gap:10px;margin:14px 0}.pickbig .btn.big{min-height:60px;font-size:17px;justify-content:center}
+.tips{color:var(--mute);font-size:14px;padding-left:18px}
+.scanview{display:grid;gap:14px;justify-items:center}
+.scanimg{position:relative;width:min(320px,100%);aspect-ratio:3/4;border-radius:18px;overflow:hidden;background:#111;box-shadow:var(--sh2)}
+.scanimg img{width:100%;height:100%;object-fit:cover;opacity:.85}
+.scanimg .beam{position:absolute;left:0;right:0;height:70px;top:-70px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--pri) 55%,transparent) 85%,#fff 100%);opacity:0}
+.scanimg.on .beam{animation:beam 1.8s ease-in-out infinite;opacity:1}
+@keyframes beam{0%{top:-70px}100%{top:100%}}
+.corners i{position:absolute;width:34px;height:34px;border:4px solid #fff;border-radius:6px}
+.corners i:nth-child(1){top:12px;left:12px;border-right:0;border-bottom:0}.corners i:nth-child(2){top:12px;right:12px;border-left:0;border-bottom:0}
+.corners i:nth-child(3){bottom:12px;left:12px;border-right:0;border-top:0}.corners i:nth-child(4){bottom:12px;right:12px;border-left:0;border-top:0}
+.scanimg.on .corners i{animation:pulsec 1.2s ease-in-out infinite alternate}@keyframes pulsec{to{transform:scale(.88);opacity:.6}}
+.scanmsg{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700}
+.spin{width:20px;height:20px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--pri);animation:spin .8s linear infinite;display:inline-block;flex:none}@keyframes spin{to{transform:rotate(360deg)}}
+.billhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;font-size:16px;margin:4px 0 10px}
+.billhead .prog{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--pri)}.billhead .i{width:18px;height:18px}
+.billitems{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.billitems li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:16px;padding:10px 12px;box-shadow:var(--sh);border:2px solid transparent;animation:itemin .45s cubic-bezier(.2,1.3,.4,1) both;transition:border-color .3s,background .3s}
+.billitems li.in{border-color:#7cb342;background:color-mix(in srgb,#7cb342 8%,var(--card))}
+@keyframes itemin{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+.billitems .bi{flex:1;display:grid;gap:2px;min-width:0}.billitems b{font-size:15px}.billitems small{color:var(--mute);font-size:13px}
+.bst{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none}.billitems li.in .bst{background:#2e7d32;color:#fff;animation:pop .35s}.bst .i{width:20px;height:20px}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.billdone{margin-top:14px}.billdone>p{font-size:15px;line-height:1.5}
+.fetching{display:flex;gap:12px;align-items:flex-start;background:color-mix(in srgb,var(--pri) 10%,var(--card));border-radius:14px;padding:12px 14px;margin:10px 0}.fetching p{margin:0;font-size:14px;line-height:1.5}
+@media (prefers-reduced-motion:reduce){.scanimg.on .beam,.scanimg.on .corners i,.billitems li,.spin{animation:none}}
