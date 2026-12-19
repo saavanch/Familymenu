@@ -370,7 +370,7 @@ export function shopping(plan: Plan, lib: Library, s: Settings, skips: Skips = {
   for (const [key, x] of Object.entries(m)) { if (x.u !== 'pc') continue; const g = pieceG(x.n); const gk = x.n.toLowerCase() + '|g'; if (!g || !m[gk]) continue;
     m[gk].q += x.q * g; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   // teaspoons of something also weighed in grams elsewhere → one line in grams
-  for (const [key, x] of Object.entries(m)) { if (x.u !== 'tsp') continue; const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q * 2.5; for (const f of x.from) m[gk].from.add(f); delete m[key] }
+  for (const [key, x] of Object.entries(m)) { if (x.u !== 'tsp') continue; const mk = x.n.toLowerCase() + '|ml'; if (m[mk]) { m[mk].q += x.q * 5; for (const f of x.from) m[mk].from.add(f); delete m[key]; continue } const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q * 2.5; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   // millilitres of something also weighed elsewhere (lemon) → grams
   for (const [key, x] of Object.entries(m)) { if (x.u !== 'ml') continue; const gk = x.n.toLowerCase() + '|g'; if (!m[gk]) continue; m[gk].q += x.q; for (const f of x.from) m[gk].from.add(f); delete m[key] }
   // "tomatoes" and "tomato" are the same thing
