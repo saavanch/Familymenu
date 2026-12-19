@@ -17,7 +17,7 @@ export function HealthMeter({ h, size = 'md', showNotes = false }: { h: Health; 
   </div>;
 }
 /** A short, plain explanation of the meter, shown under it on a recipe. */
-export const HEALTH_HELP = 'Based on protein, fibre, vegetables and pulses, and on frying, refined flour, sugar and rich fats in one portion. A guide for planning, not medical advice.';
+export const HEALTH_HELP = 'Every dish starts at 60. Protein, fibre, whole grains and millets, vegetables, greens, pulses and fermenting add points; deep-frying, refined flour or sugar, rich fats, heavy portions and carbs from polished grain take points away. Scored per adult portion. A guide for planning, not medical advice.';
 export { HEALTH_LABELS };
 
 /* ---------- where to buy ---------- */

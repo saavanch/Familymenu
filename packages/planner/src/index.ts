@@ -251,7 +251,8 @@ function fitBudget(P: Plan, lockList: string[], E: Env) { const locks = new Set(
 }
 
 /* ---------- how healthy ---------- */
-export interface Health { score: number; level: 1 | 2 | 3 | 4 | 5; label: string; notes: string[] }
+export interface HealthWhy { up: boolean; t: string; d: string }
+export interface Health { score: number; level: 1 | 2 | 3 | 4 | 5; label: string; notes: string[]; why?: HealthWhy[] }
 export const HEALTH_LABELS = ['', 'Have rarely', 'Have sometimes', 'Fine', 'Good', 'Great'] as const;
 const toLevel = (sc: number): Health['level'] => sc >= 80 ? 5 : sc >= 65 ? 4 : sc >= 50 ? 3 : sc >= 35 ? 2 : 1;
 const mk = (score: number, notes: string[]): Health => { const sc = Math.round(Math.max(0, Math.min(100, score))); const level = toLevel(sc); return { score: sc, level, label: HEALTH_LABELS[level], notes } };
@@ -262,22 +263,39 @@ const PULSE = /dal\b|lentil|chana|chickpea|rajma|kidney bean|moong|green gram|ur
 const FAT = /^(ghee|butter|cream|fresh cream|malai|oil|coconut oil|mustard oil|sunflower oil|groundnut oil|vanaspati)$/i;
 const REFINED = /maida|all[- ]purpose flour|white sugar|^sugar$|condensed milk|corn ?flour|refined flour|white bread|^bread$|pav\b|bun\b/i;
 /** How healthy one portion of a dish is, on a 5-step scale with plain reasons. Estimates, not medical advice. */
+const WHOLE = /ragi|finger millet|millet|jowar|bajra|foxtail|little millet|kodo|barnyard|oats|brown rice|red rice|matta|whole wheat|atta|daliya|broken wheat|quinoa|buckwheat|kuttu|rajgira/i;
+const WHITE = /^(rice|raw rice|basmati rice|white rice|sona masoori rice|idli rice|cooked rice|semolina|rava|sooji|vermicelli|rice flour|poha|beaten rice)$/i;
+/** How healthy one adult portion is, with plain reasons (what pushed it up or down, and why that matters). */
 export function dishHealth(x: Dish, lib?: Library): Health {
-  if (lib && x.parts?.length && x.parts.every(p => lib.dishes[p])) { const hs = x.parts.map(p => dishHealth(lib.dishes[p])); return mk(hs.reduce((a, b) => a + b.score, 0) / hs.length, [...new Set(hs.flatMap(h => h.notes))].slice(0, 3)) }
-  let sc = 60; const good: string[] = [], bad: string[] = []; const t = x.name + ' ' + x.steps.join(' ');
-  if (x.p >= 20) { sc += 12; good.push('High protein') } else if (x.p >= 12) { sc += 6; good.push('Good protein') }
-  if (x.f >= 8) { sc += 12; good.push('Lots of fibre') } else if (x.f >= 5) { sc += 6; good.push('Some fibre') }
+  if (lib && x.parts?.length && x.parts.every(p => lib.dishes[p])) {
+    const hs = x.parts.map(p => dishHealth(lib.dishes[p])); const why: HealthWhy[] = [];
+    for (const h of hs) for (const w of h.why || []) if (!why.some(o => o.t === w.t)) why.push(w);
+    return { ...mk(hs.reduce((a, b) => a + b.score, 0) / hs.length, [...new Set(hs.flatMap(h => h.notes))].slice(0, 3)), why: why.slice(0, 6) };
+  }
+  let sc = 60; const why: HealthWhy[] = []; const up = (n: number, t: string, d: string) => { sc += n; why.push({ up: true, t, d }) }; const down = (n: number, t: string, d: string) => { sc -= n; why.push({ up: false, t, d }) };
+  const t = x.name + ' ' + x.steps.join(' ');
   const g = (re: RegExp) => x.ing.filter(i => re.test(i.n)).reduce((a, i) => a + (i.u === 'g' || i.u === 'ml' ? i.q : i.u === 'pc' ? i.q * (pieceG(i.n) || 50) : i.u === 'tbsp' ? i.q * 12 : i.u === 'tsp' ? i.q * 4 : 0), 0);
-  const veg = g(VEG_ING); if (veg >= 120) { sc += 10; good.push('Plenty of vegetables') } else if (veg >= 60) sc += 4;
-  if (g(LEAFY) >= 40) { sc += 5; if (!good.includes('Plenty of vegetables')) good.push('Leafy greens') }
-  if (g(PULSE) >= 30) { sc += 5; good.push('Pulses') }
-  if (x.c > 75) { sc -= 10; bad.push('Carb-heavy') }
-  if ((x.kcal || 0) > 650) { sc -= 8; bad.push('Heavy meal') }
-  if (FRY_RE.test(t)) { sc -= 15; bad.push('Deep-fried') }
-  if (g(FAT) > 25) { sc -= 8; bad.push('Rich in fat') }
-  if (g(REFINED) > 20) { sc -= 10; bad.push('Refined flour or sugar') }
-  if (x.tags.includes('tr') && !bad.includes('Deep-fried')) { sc -= 10; bad.push('Treat') }
-  return mk(sc, [...bad, ...good].slice(0, 3));
+  const whole = g(WHOLE), white = g(WHITE); const grain = whole + white; const wholeName = x.ing.find(i => WHOLE.test(i.n))?.n.replace(/ flour$/, '') || '';
+  if (x.p >= 20) up(12, 'High protein', 'Keeps you full longer and helps build muscle'); else if (x.p >= 12) up(6, 'Good protein', 'Helps you stay full and supports muscles');
+  if (x.f >= 8) up(12, 'Lots of fibre', 'Good for digestion and steadier blood sugar'); else if (x.f >= 5) up(6, 'Some fibre', 'Helps digestion');
+  if (whole >= 30 && whole >= white) up(10, 'Whole grain' + (wholeName ? ': ' + wholeName : ''), /ragi|finger millet/i.test(wholeName) ? 'Rich in calcium and iron; releases energy slowly' : /millet|jowar|bajra/i.test(wholeName) ? 'Millets release energy slowly and carry minerals' : 'More fibre and minerals than polished grain');
+  const veg = g(VEG_ING); if (veg >= 120) up(10, 'Plenty of vegetables', 'Vitamins, minerals and fibre'); else if (veg >= 60) up(4, 'Some vegetables', 'Adds vitamins and fibre');
+  if (g(LEAFY) >= 40) up(5, 'Leafy greens', 'Iron, folate and vitamin K');
+  if (g(PULSE) >= 15) up(g(PULSE) >= 30 ? 5 : 3, 'Pulses', 'Plant protein and fibre');
+  if (/ferment/i.test(t)) up(4, 'Fermented', 'Easier to digest; good for the gut');
+  if (x.tags.includes('ca') && !why.some(w => /calcium/i.test(w.d))) up(3, 'Calcium', 'Good for bones and teeth');
+  if (x.tags.includes('ir') && !why.some(w => /iron/i.test(w.d))) up(3, 'Iron', 'Helps prevent tiredness and anaemia');
+  // a lot of carbs counts against a dish only when they come mostly from polished grain
+  if (x.c > 75 && !(whole >= 30 && whole >= white)) down(10, 'Carb-heavy', 'Mostly polished grain: pair it with protein or vegetables');
+  else if (x.c > 95) down(4, 'Large portion of carbs', 'Fine for active days; keep the portion in check');
+  if ((x.kcal || 0) > 650) down(8, 'Heavy meal', 'Over 650 kcal a portion');
+  if (FRY_RE.test(t)) down(15, 'Deep-fried', 'Absorbs a lot of oil');
+  if (g(FAT) > 25) down(8, 'Rich in fat', 'Ghee, butter, cream or oil above 25 g a portion');
+  if (g(REFINED) > 20) down(10, 'Refined flour or sugar', 'Little fibre; raises blood sugar quickly');
+  if (x.tags.includes('tr') && !why.some(w => w.t === 'Deep-fried')) down(10, 'Treat', 'Best kept for now and then');
+  void grain;
+  const order = [...why.filter(w => !w.up), ...why.filter(w => w.up)];
+  return { ...mk(sc, order.map(w => w.t).slice(0, 3)), why: why.sort((a, b) => +b.up - +a.up) };
 }
 const ING_HEALTH: [RegExp, number, string][] = [[/sugar|jaggery|honey|syrup|condensed/, 25, 'Added sugar'], [/maida|all[- ]purpose|refined flour|corn ?flour/, 28, 'Refined flour'],
   [/ghee|butter|cream|malai|vanaspati|cheese/, 38, 'Rich in fat: use a little'], [/oil$/, 42, 'Use a little'], [/ketchup|sauce|noodles|biscuit|chips|mayonnaise|instant/, 25, 'Processed'],

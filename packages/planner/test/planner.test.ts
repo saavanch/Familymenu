@@ -117,3 +117,10 @@ describe('what to buy', () => {
     expect(buyAmount('saffron', .1, 'g', 'spice').q).toBe(1); expect(buyAmount('rice', 6200, 'g', 'grain').q).toBe(10000); expect(buyAmount('egg', 7.2, 'pc', 'dairy').q).toBe(8);
     expect(buyAmount('chana dal', 1.75, 'tsp', 'dal')).toMatchObject({ q: 50, u: 'g' }); expect(buyAmount('tomato ketchup', 3, 'tsp', 'spice')).toMatchObject({ q: 50, u: 'g' }); expect(buyAmount('coconut oil', 6, 'tsp', 'spice')).toMatchObject({ q: 200, u: 'ml' }) });
 });
+
+describe('health reasons', () => {
+  it('a fermented ragi dosa is Good, with reasons', () => {
+    const d = { id: 'rd', name: 'Ragi dosa', type: 'bf', p: 9, c: 76, f: 8, kcal: 430, tags: ['ir', 'ca'], ing: [{ n: 'ragi flour', q: 80, u: 'g' }, { n: 'rice flour', q: 20, u: 'g' }, { n: 'urad dal', q: 15, u: 'g' }, { n: 'onion', q: 30, u: 'g' }], steps: ['Leave the batter to ferment overnight.'] } as any;
+    const h = dishHealth(d); expect(h.level).toBeGreaterThanOrEqual(4); expect(h.why!.some(w => w.t.startsWith('Whole grain'))).toBe(true); expect(h.why!.some(w => w.t === 'Carb-heavy')).toBe(false);
+  });
+});

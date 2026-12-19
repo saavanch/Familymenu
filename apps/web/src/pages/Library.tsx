@@ -227,8 +227,18 @@ function MealParts({ parts }: { parts: string[] }) {
     </div></div>;
 }
 
-/** How healthy one portion is: the meter, up to three plain reasons, and what it is based on. */
+/** How healthy one portion is: meter and score, the portion's numbers, what helps and what to watch, and how it is scored. */
 function HealthBlock({ x }: { x: Dish }) {
-  const { fd } = useApp(); const h = dishHealth(x, fd.lib);
-  return <div className="sec healthsec"><h3>How healthy</h3><HealthMeter h={h} size="lg" showNotes /><p className="note">{HEALTH_HELP}</p></div>;
+  const { fd } = useApp(); const h = dishHealth(x, fd.lib); const [all, setAll] = useState(false); const [how, setHow] = useState(false);
+  const why = h.why || []; const shown = all ? why : why.slice(0, 4);
+  const stats: [string, string, boolean?][] = [['Protein', x.p + ' g', x.p >= 12], ['Fibre', x.f + ' g', x.f >= 5], ['Carbs', x.c + ' g'], ...(x.kcal ? [['Energy', x.kcal + ' kcal'] as [string, string]] : [])];
+  return <div className={'sec healthsec hs-l' + h.level}>
+    <div className="hs-top"><h3>How healthy</h3><span className="hs-score" aria-label={`Score ${h.score} out of 100`}><b>{h.score}</b>/100</span></div>
+    <HealthMeter h={h} size="lg" />
+    <div className="hs-stats" aria-label="In one portion">{stats.map(([k, v, good]) => <span key={k} className={good ? 'good' : ''}><b>{v}</b><small>{k}</small></span>)}</div>
+    {!!why.length && <ul className="hs-why">{shown.map(w => <li key={w.t} className={w.up ? 'up' : 'down'}><i aria-hidden="true">{w.up ? '✓' : '!'}</i><span><b>{w.t}</b><small>{w.d}</small></span></li>)}</ul>}
+    <div className="hs-foot">{why.length > 4 && <button className="linkbtn" onClick={() => setAll(!all)}>{all ? 'Show less' : `${why.length - 4} more`}</button>}
+      <button className="linkbtn" aria-expanded={how} onClick={() => setHow(!how)}><Icon n="info" />How we score</button></div>
+    {how && <p className="note">{HEALTH_HELP}</p>}
+  </div>;
 }
